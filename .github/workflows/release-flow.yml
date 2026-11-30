@@ -140,7 +140,7 @@ env:
 jobs:
   start:
     name: Start the release branch
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
       actions: read
@@ -267,7 +267,7 @@ jobs:
   close:
     name: Merge and tag
     needs: [ prepare ]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
     steps:
@@ -337,7 +337,7 @@ jobs:
     name: Delete the release branch
     needs: [ start, prepare, close ]
     if: always() && needs.start.result == 'success' && needs.close.result != 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
     steps:

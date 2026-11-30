@@ -62,7 +62,7 @@ defaults:
 jobs:
   matrix:
     name: Get CI job matrix
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
@@ -82,7 +82,7 @@ jobs:
   php-qa:
     name: Run PHP QA checks
     needs: [ matrix ]
-    runs-on: ${{ matrix.setup.os }}
+    runs-on: ${{ matrix.setup.os != 'ubuntu-latest' && matrix.setup.os || vars.CI_RUNNER || 'ubuntu-latest' }}
     env:
       phpunit: 0
     strategy:

@@ -19,7 +19,7 @@ defaults:
 jobs:
   get-version:
     name: Get version
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       output1: ${{ steps.get-version.outputs.version }}
     steps:

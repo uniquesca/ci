@@ -136,7 +136,7 @@ jobs:
       && github.event.action == 'created'
       && github.event.issue.pull_request != null
       && startsWith(github.event.comment.body, inputs.command) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
     outputs:
       finished: ${{ steps.finished.outputs.done }}
@@ -622,7 +622,7 @@ jobs:
     name: Clean up after a run that was cut off
     needs: assist
     if: ${{ always() && needs.assist.outputs.target != '' && needs.assist.outputs.finished != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       issues: write

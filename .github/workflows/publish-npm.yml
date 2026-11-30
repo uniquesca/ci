@@ -54,7 +54,7 @@ defaults:
 jobs:
   publish-npm:
     name: Publish NPM package
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # What lets the run's own token publish the Github release below. The NPM package itself is
     # published with `NODE_AUTH_TOKEN`, which is a registry credential and not a Github permission
     permissions:

@@ -182,6 +182,14 @@ v11 code, and a change that breaks a caller goes to `v12` instead. Tags exist fo
 pinning to one - `uniquesca/ci/install-packages@11.1.7` - freezes your pipeline exactly. `@main` is
 the tip, for a repository whose CI you are actively working on.
 
+## Choosing the runner
+
+Every job runs on the label in the `CI_RUNNER` variable, and the arm64 Docker builds on
+`CI_RUNNER_ARM`. Set them once at organisation level, e.g. `depot-ubuntu-24.04` and
+`depot-ubuntu-24.04-arm`; a repository variable of the same name overrides them for that repository.
+Unset, jobs run on `ubuntu-latest` and `ubuntu-24.04-arm`. A CI matrix entry with an `os` other than
+`ubuntu-latest` keeps its own runner.
+
 ## Not on this page
 
 `.github/workflows` also holds this repository's own CI - `self-qa-checks.yml`,

@@ -41,7 +41,7 @@ jobs:
   # change is not reflected until the image is rebuilt
   scan:
     name: Scan the images
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: read

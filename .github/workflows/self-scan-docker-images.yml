@@ -22,7 +22,7 @@ defaults:
 jobs:
   images:
     name: List the images
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       images: ${{ steps.list.outputs.images }}
       report_only: ${{ steps.list.outputs.report_only }}
