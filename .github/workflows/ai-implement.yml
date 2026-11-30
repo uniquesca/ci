@@ -430,13 +430,16 @@ jobs:
           # since anybody can paste the marker. Work started before that line existed is found by
           # the branch name it was given then.
           fields='number,state,url,baseRefName,createdAt,isDraft,headRefOid,headRefName'
-          linked=$([[ -n "$ISSUE" ]] && gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE/comments" \
-            | jq -r '
-                flatten
-                | map(select(.user.type == "Bot" and (.body | startswith("<!-- ai-implement -->"))))
-                | map(.body | split("\n") | (.[1] // "") | ltrimstr("<!-- ") | rtrimstr(" -->")
-                      | (try fromjson catch {}) | .pull_request // empty)
-                | last // empty')
+          linked=''
+          if [[ -n "$ISSUE" ]]; then
+            linked=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE/comments" \
+              | jq -r '
+                  flatten
+                  | map(select(.user.type == "Bot" and (.body | startswith("<!-- ai-implement -->"))))
+                  | map(.body | split("\n") | (.[1] // "") | ltrimstr("<!-- ") | rtrimstr(" -->")
+                        | (try fromjson catch {}) | .pull_request // empty)
+                  | last // empty')
+          fi
           if [[ -n "$CLICKUP_TASK" ]]; then
             # A task's pull request links the task in its description. Read from the list rather
             # than searched for: search lags behind, and does not look inside a link.
