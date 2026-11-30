@@ -1684,3 +1684,6 @@
 ## v11.55.0
 
 * New: ai-implement starts work from a ClickUp task, and ai-plan attaches the plan JSON to it (112815c by George Shestayev)
+
+## v11.56.0
+
