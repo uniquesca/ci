@@ -114,7 +114,7 @@ defaults:
 jobs:
   get-environment:
     name: Get environment info
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       env: ${{ steps.env.outputs.env }}
     steps:
@@ -136,7 +136,7 @@ jobs:
     strategy:
       matrix:
         env: ${{ fromJSON(needs.get-environment.outputs.env) }}
-    runs-on: ${{ matrix.env.os }}
+    runs-on: ${{ matrix.env.os != 'ubuntu-latest' && matrix.env.os || vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
     steps:

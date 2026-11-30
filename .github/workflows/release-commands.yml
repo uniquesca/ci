@@ -31,7 +31,7 @@ jobs:
     if: >-
       !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, 'release')
       && startsWith(github.event.comment.body, '/status')
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       issues: write
@@ -52,7 +52,7 @@ jobs:
       && contains(github.event.issue.labels.*.name, 'release')
       && (startsWith(github.event.comment.body, '/release') || startsWith(github.event.comment.body, '/sync')
         || startsWith(github.event.comment.body, '/abandon') || startsWith(github.event.comment.body, '/version'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       issues: write

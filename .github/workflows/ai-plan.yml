@@ -129,7 +129,7 @@ jobs:
       && github.event.action == 'created'
       && !github.event.issue.pull_request
       && startsWith(github.event.comment.body, inputs.command)) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # Github expressions have no arithmetic, so this cannot be derived from the agent's
     # budget - the two are separate inputs, and the defaults leave five minutes between
     # them. That gap matters: a job timeout cancels every remaining step, so if the agent
@@ -1435,7 +1435,7 @@ jobs:
     name: Clean up after a run that was cut off
     needs: plan
     if: ${{ always() && needs.plan.outputs.acked == 'true' && needs.plan.outputs.finished != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       issues: write
@@ -1479,7 +1479,7 @@ jobs:
       && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
       && contains(github.event.comment.body, inputs.command)
       && (!startsWith(github.event.comment.body, inputs.command) || github.event.issue.pull_request) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: uniquesca/ci/ai-command-hint@v11

@@ -134,7 +134,7 @@ jobs:
               && github.event.action == 'created'
               && github.event.issue.pull_request
               && startsWith(github.event.comment.body, inputs.command)) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
     outputs:
       finished: ${{ steps.finished.outputs.done }}
@@ -1142,7 +1142,7 @@ jobs:
     name: Clean up after a run that was cut off
     needs: review
     if: ${{ always() && needs.review.outputs.proceeded == 'true' && needs.review.outputs.finished != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       pull-requests: write
@@ -1184,7 +1184,7 @@ jobs:
       && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
       && contains(github.event.comment.body, inputs.command)
       && (!startsWith(github.event.comment.body, inputs.command) || !github.event.issue.pull_request) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: uniquesca/ci/ai-command-hint@v11

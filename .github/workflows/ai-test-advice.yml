@@ -94,7 +94,7 @@ jobs:
       ${{ github.event_name == 'pull_request'
           && (github.event.action == 'opened' || github.event.action == 'ready_for_review')
           && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
     # Opening a pull request and marking it ready can come close together, and each checks for
     # earlier advice before posting. Queued so the second sees the first one's comment.

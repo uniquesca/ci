@@ -55,7 +55,7 @@ concurrency:
 jobs:
   bump:
     name: Bump dependencies
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       # A manual run already needs write access, but a caller can be started by other triggers
       - name: Check the person running it can write to the repository

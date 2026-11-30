@@ -23,7 +23,7 @@ jobs:
   rebuilt-for:
     name: Note what the rebuild is for
     if: inputs.rebuilt_for != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Note what the rebuild is for
         env:
@@ -38,7 +38,7 @@ jobs:
   # That is most tags - this repository is released far more often than its images change
   changes:
     name: Decide whether the images need building
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     outputs:
@@ -90,7 +90,7 @@ jobs:
     name: PROD ${{ matrix.variant }} (PHP ${{ matrix.php-version }}, ${{ matrix.arch }})
     needs: [ changes ]
     if: needs.changes.outputs.build == 'true'
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.arch == 'arm64' && (vars.CI_RUNNER_ARM || 'ubuntu-24.04-arm') || (vars.CI_RUNNER || 'ubuntu-latest') }}
     # What lets the run's own token push to ghcr.io. A package these images were first pushed to
     # with a personal access token is linked to no repository, so `GITHUB_TOKEN` is refused until
     # each one grants this repository the Write role under Package settings, Manage Actions access
@@ -231,7 +231,7 @@ jobs:
     name: PROD ${{ matrix.variant }} (PHP ${{ matrix.php-version }})
     needs: [ changes, prod ]
     if: ${{ !cancelled() && needs.changes.outputs.build == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -310,7 +310,7 @@ jobs:
     name: DEV ${{ matrix.variant }} (PHP ${{ matrix.php-version }}, ${{ matrix.arch }})
     needs: [ changes, prod-merge ]
     if: ${{ !cancelled() && needs.changes.outputs.build == 'true' }}
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.arch == 'arm64' && (vars.CI_RUNNER_ARM || 'ubuntu-24.04-arm') || (vars.CI_RUNNER || 'ubuntu-latest') }}
     permissions:
       contents: read
       packages: write
@@ -429,7 +429,7 @@ jobs:
     name: DEV ${{ matrix.variant }} (PHP ${{ matrix.php-version }})
     needs: [ dev ]
     if: ${{ !cancelled() && needs.dev.result != 'skipped' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write

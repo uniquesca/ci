@@ -73,7 +73,7 @@ on:
 jobs:
   deploy:
     name: Deploy
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Connect and deploy
         # v1 rather than the v0.1.8 this used to pin: the exit code of the remote script is what
