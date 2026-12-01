@@ -25,6 +25,7 @@ answer.
 | `docker_username` | no | | Registry username |
 | `docker_password` | no | | Registry password or access token |
 | `sleep` | no | `0` | Seconds to wait after the containers are up |
+| `image_cache` | no | `false` | Load the third-party images from the Actions cache with [`docker-image-cache`](docker-image-cache.md) |
 
 ## Outputs
 

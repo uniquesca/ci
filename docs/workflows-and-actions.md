@@ -146,6 +146,7 @@ How the three fit together, and the setup they share: [AI assisted development](
 |---|---|
 | [`setup-app`](actions/setup-app.md) | The whole starting point of a job: the application up, its dependencies installed, the database migrated and the cache cleared |
 | [`docker-spin-up`](actions/docker-spin-up.md) | Brings the application up in Docker on the runner and waits for MySQL |
+| [`docker-image-cache`](actions/docker-image-cache.md) | Loads the third-party images a compose profile uses from the Actions cache, so parallel jobs do not each pull them |
 
 ### AI
 

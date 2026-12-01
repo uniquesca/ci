@@ -1,0 +1,108 @@
+name: Cache Docker images
+
+description: Loads the third-party images a compose profile uses from the Actions cache, or pulls them and caches them.
+
+inputs:
+  working_directory:
+    description: 'Directory with the compose file'
+    required: false
+    default: '.'
+  profile:
+    description: 'Docker Compose profile whose images are cached'
+    required: false
+    default: ''
+  exclude:
+    description: 'Image name prefix left out of the cache'
+    required: false
+    default: 'ghcr.io/uniquesca/'
+
+outputs:
+  cache_hit:
+    description: "'true' when the images came from the cache"
+    value: ${{ steps.restore.outputs.cache-hit }}
+
+runs:
+  using: "composite"
+  steps:
+    # Services with a `build:` are built on the runner, so only `image:`-only ones are listed
+    - name: List the images
+      id: images
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        PROFILE: ${{ inputs.profile }}
+        EXCLUDE: ${{ inputs.exclude }}
+      run: |
+        args=()
+        if [ -n "$PROFILE" ]; then
+          args=(--profile "$PROFILE")
+        fi
+        if ! config=$(docker compose "${args[@]}" config --format json); then
+          echo "::warning::Could not read the compose file, so no images are cached"
+          echo "key=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        images=$(jq -r --arg exclude "$EXCLUDE" '
+            .services[] | select(.build | not) | .image
+            | select($exclude == "" or (startswith($exclude) | not))' <<< "$config" | sort -u)
+
+        if [ -z "$images" ]; then
+          echo "ℹ️  No images to cache"
+          echo "key=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        echo "Images: $(echo "$images" | tr '\n' ' ')"
+        {
+          echo "images<<EOF"
+          echo "$images"
+          echo "EOF"
+          # The ISO week makes moving tags such as `latest` refresh once a week
+          echo "key=docker-images-${RUNNER_OS}-${RUNNER_ARCH}-$(echo "$images" | sha256sum | cut -c1-16)-$(date -u +%G-%V)"
+          echo "path=${RUNNER_TEMP}/docker-images.tar"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore the images
+      id: restore
+      if: steps.images.outputs.key != ''
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ steps.images.outputs.path }}
+        key: ${{ steps.images.outputs.key }}
+
+    - name: Load the images
+      if: steps.restore.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        ARCHIVE: ${{ steps.images.outputs.path }}
+      run: |
+        docker load -i "$ARCHIVE"
+        rm -f "$ARCHIVE"
+
+    # A failed pull leaves the cache empty and the job going: compose pulls the image again and
+    # reports the error itself
+    - name: Pull the images
+      id: pull
+      if: steps.images.outputs.key != '' && steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        IMAGES: ${{ steps.images.outputs.images }}
+        ARCHIVE: ${{ steps.images.outputs.path }}
+      run: |
+        while read -r image; do
+          if ! docker pull "$image"; then
+            echo "::warning::Could not pull $image, so the images are not cached"
+            exit 0
+          fi
+        done <<< "$IMAGES"
+        # shellcheck disable=SC2086 # one image per line
+        docker save -o "$ARCHIVE" $IMAGES
+        echo "save=true" >> "$GITHUB_OUTPUT"
+
+    # Parallel jobs that all missed race to save the same key; the losers only log a warning
+    - name: Save the images
+      if: steps.pull.outputs.save == 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ steps.images.outputs.path }}
+        key: ${{ steps.images.outputs.key }}
