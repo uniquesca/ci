@@ -1688,3 +1688,7 @@
 ## v11.56.1
 
 * Fix: AI implement started from a ClickUp task no longer fails looking for the issue's pull request (5af1127 by George Shestayev)
+
+## v11.57.0
+
+* New: introduced docker-image-cache CI action (8ce85e3 by George Shestayev)
