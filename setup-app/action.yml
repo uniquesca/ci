@@ -58,6 +58,10 @@ inputs:
     description: 'Skip NPM and Yarn entirely'
     required: false
     default: false
+  image_cache:
+    description: 'Load the third-party images from the Actions cache, see docker-image-cache'
+    required: false
+    default: 'false'
   cache_key:
     description: 'Extra fragment mixed into every cache key, to keep two callers caches apart'
     required: false
@@ -76,6 +80,7 @@ runs:
         docker_registry: ${{ inputs.docker_registry }}
         docker_username: ${{ inputs.docker_username }}
         docker_password: ${{ inputs.docker_password }}
+        image_cache: ${{ inputs.image_cache }}
 
     - name: Install packages
       uses: uniquesca/ci/install-packages@v11

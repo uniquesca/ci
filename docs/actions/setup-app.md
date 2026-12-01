@@ -28,6 +28,7 @@ Composer and Yarn dependencies installed, the database migrated and the cache cl
 | `docker_registry` | no | `ghcr.io` | Registry to log into before pulling |
 | `docker_username` | no | | Registry username. Falls back to the `USERNAME_GITHUB` variable |
 | `docker_password` | no | | Registry password or access token |
+| `image_cache` | no | `false` | Load the third-party images from the Actions cache with [`docker-image-cache`](docker-image-cache.md) |
 | `composer_cmd` | no | `./task.sh composer install --prefer-dist --no-interaction` | Command that installs the Composer dependencies |
 | `composer_cache_dir` | no | `false` | Composer cache directory. Asks Composer when unset |
 | `composer_access_token` | no | | Token for `satis.unqs.ca`, the Uniques Composer registry |
