@@ -1700,3 +1700,8 @@
 ## v11.58.1
 
 * Update: the scope posted on a ClickUp task is a short list of repositories in order (6316faa by George Shestayev)
+
+## v11.59.0
+
+* New: release tracker releases a branch by itself once its release checks pass, with autoRelease (59d09b3 by George Shestayev)
+* New: release-finish action, the merge and tag behind /release and autoRelease (59d09b3 by George Shestayev)
