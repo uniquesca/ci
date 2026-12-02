@@ -74,34 +74,21 @@ export function normaliseScope(raw, repository) {
     };
 }
 
-/** The scope as ClickUp comment blocks, under the title the next run finds it by. */
+/**
+ * The scope as ClickUp comment blocks, under the title the next run finds it by: which
+ * repositories, in order, and what each does. What each part promises and its release go into
+ * the subtasks, not here.
+ */
 export function clickUpScope(scope) {
-    const bold = (text) => ({ text, attributes: { bold: true } });
-    const blocks = [bold(SCOPE_TITLE), { text: '\n' }, { text: '\n' }];
-    const end = (attributes) => blocks.push(attributes ? { text: '\n', attributes } : { text: '\n' });
-
-    blocks.push(...inlineBlocks(scope.summary));
-    end();
-    blocks.push({ text: '\n' });
-
+    const blocks = [
+        { text: SCOPE_TITLE, attributes: { bold: true } },
+        { text: '\n' },
+        { text: `This work has to be done in ${scope.parts.length} repositories, in this order:` },
+        { text: '\n' },
+    ];
     for (const part of scope.parts) {
-        const name = part.repository.split('/')[1];
-        blocks.push(bold(`${part.id} [${name}] `), ...inlineBlocks(part.title));
-        end({ list: { list: 'ordered' } });
-        blocks.push(...inlineBlocks(part.what));
-        end({ list: { list: 'bullet' }, indent: 1 });
-        if (part.promises) {
-            blocks.push(bold('Promises the parts after it: '), ...inlineBlocks(part.promises));
-            end({ list: { list: 'bullet' }, indent: 1 });
-        }
-        if (part.waits_on.length) {
-            blocks.push(bold('Waits on: '), { text: part.waits_on.join(', ') });
-            end({ list: { list: 'bullet' }, indent: 1 });
-        }
-        if (part.release !== 'none') {
-            blocks.push(bold('Release: '), { text: part.release }, ...(part.why_release ? [{ text: ' - ' }, ...inlineBlocks(part.why_release)] : []));
-            end({ list: { list: 'bullet' }, indent: 1 });
-        }
+        blocks.push({ text: `${part.repository.split('/')[1]}: `, attributes: { bold: true } }, ...inlineBlocks(part.title));
+        blocks.push({ text: '\n', attributes: { list: { list: 'bullet' } } });
     }
     return blocks;
 }
