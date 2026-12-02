@@ -1696,3 +1696,7 @@
 ## v11.58.0
 
 * New: ai-plan scopes a ClickUp task first, and posts a scope splitting it across repositories when one repository is not enough (632f6b3 by George Shestayev)
+
+## v11.58.1
+
+* Update: the scope posted on a ClickUp task is a short list of repositories in order (6316faa by George Shestayev)
