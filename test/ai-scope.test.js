@@ -45,14 +45,10 @@ test('a scope that cannot be used reads as none', () => {
     assert.equal(normaliseScope({ parts: [{ id: 'X', repository: 'a' }, { id: 'P1', repository: 'bad repo!' }] }, 'uniquesca/officio').scope.parts.length, 0);
 });
 
-test('ClickUp gets the scope as a numbered list of parts', () => {
+test('ClickUp gets the scope as a short list of repositories, in order', () => {
     const blocks = clickUpScope(normaliseScope(raw, 'uniquesca/officio').scope);
     const text = blocks.map((b) => b.text).join('');
 
-    assert.ok(text.startsWith('AI scope\n\n'));
-    assert.match(text, /P1 \[sentry-lib\] Add event context\n/);
-    assert.match(text, /Promises the parts after it: EventContext::with\(\)/);
-    assert.match(text, /Waits on: P1/);
-    assert.equal(blocks.filter((b) => b.attributes?.list?.list === 'ordered').length, 2);
-    assert.doesNotMatch(text, /Release: none/);
+    assert.equal(text, 'AI scope\nThis work has to be done in 2 repositories, in this order:\nsentry-lib: Add event context\nofficio: Send the context\n');
+    assert.equal(blocks.filter((b) => b.attributes?.list?.list === 'bullet').length, 2);
 });

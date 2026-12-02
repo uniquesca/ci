@@ -968,14 +968,12 @@ jobs:
           JSON_FILE: ${{ steps.scope_read.outputs.json_file }}
           TARGET: ${{ inputs.repository || github.repository }}
           BASE: ${{ steps.task.outputs.base }}
-          USAGE: ${{ steps.scope_report.outputs.summary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          jq -c --arg footer "Requested by $COMMENTER · Scoped in $TARGET${USAGE:+ · ${USAGE//&nbsp;/ }} · " --arg run "$RUN_URL" '
-            {comment: (. + [{text: "\n"}, {text: $footer, attributes: {italic: true}},
-              {text: "Run", attributes: {italic: true, link: $run}}, {text: "\n"},
-              {text: "Reply here to correct it, then comment /ai-plan to scope it again. When it is right, comment /ai-approve to make a subtask of each part."},
-              {text: "\n"}]), notify_all: false}' "$CLICKUP_FILE" \
+          jq -c --arg run "$RUN_URL" '
+            {comment: (. + [{text: "\n"},
+              {text: "Comment /ai-approve to make a subtask for each, or correct it and comment /ai-plan again. "},
+              {text: "Run", attributes: {link: $run}}, {text: "\n"}]), notify_all: false}' "$CLICKUP_FILE" \
             | curl -sSf --max-time 30 -X POST -H "Authorization: $CLICKUP_TOKEN" -H 'Content-Type: application/json' \
                 --data @- "https://api.clickup.com/api/v2/task/$CLICKUP_TASK/comment" > /dev/null
 
