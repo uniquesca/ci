@@ -59,7 +59,9 @@ few minutes later.
 
 **From ClickUp**, comment `/ai-plan` on a task. [`infra-api`](https://github.com/uniquesca/infra-apps/blob/develop/docs/plans/infra-api.md) checks who asked
 and which repository the task belongs to, and starts this workflow in `uniquesca/ci-private`, which
-plans in that repository and posts the plan back on the task.
+plans in that repository and posts the plan back on the task. A task that needs a library changed
+first gets a **scope** instead: one part per repository, in order. `/ai-approve` makes a subtask of
+each part, and each subtask is planned with `/ai-plan` on its own.
 
 ### Planning against another branch
 
@@ -144,6 +146,8 @@ dropped as well as adding what it now asks for.
 | `command` | string | `/ai-plan` | Comment command that triggers the planning. Has to be at the very beginning of the comment |
 | `allowed_permissions` | string | `admin write` | Space-separated repository permission levels allowed to run the command. Github reports the maintain role as `write` and triage as `read`, so this covers owners, maintainers and developers |
 | `model` | string | `claude-opus-5-5` | Model used to produce the plan |
+| `scope_model` | string | `claude-sonnet-5-5` | Model that decides, before a ClickUp task is planned, whether it fits one repository |
+| `scope_effort` | string | `low` | How much reasoning the scoping agent spends - `low`, `medium`, `high`, `xhigh` or `max` |
 | `effort` | string | `'medium'` | How much reasoning the agent spends - `low`, `medium`, `high`, `xhigh` or `max`. Empty leaves the model on whatever the CLI defaults it to |
 | `max_turns` | number | `80` | How many turns the agent may spend reading the repository before it has to plan with what it found |
 | `agent_timeout_minutes` | number | `30` | How long the planning agent itself may run before it is given up on |
@@ -191,6 +195,13 @@ The step is read-only in two independent ways: the job holds `contents: read`, a
 shell tools are switched off. The one file it may write is the plan itself, `.ai-plan/new-plan.json`,
 which the workflow lays out and folds into the comment for the agents and the next revision. If you
 extend this workflow, keep `contents: read` - it does more work than the tool list.
+
+On a ClickUp task that is not a subtask, a cheaper agent (`scope_model`) first writes
+`.ai-plan/scope.json` from the same files, and [`ai-render-scope`](../actions/ai-render-scope.md)
+checks it. A part is only ever another repository's when the change has to be made in a library
+this one depends on. A scope that is missing, unreadable or fits one repository leaves the run
+planning as usual, so scoping never stops a plan; a split one is posted and attached as
+`ai-scope.json` in place of a plan.
 
 ### When a run goes wrong
 

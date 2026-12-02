@@ -63,6 +63,16 @@ on:
         required: false
         default: 'claude-opus-5-5'
         type: string
+      scope_model:
+        description: 'Model that decides, before a ClickUp task is planned, whether it fits one repository. A short job over the same files, so a cheaper model than the planner'
+        required: false
+        default: 'claude-sonnet-5-5'
+        type: string
+      scope_effort:
+        description: 'How much reasoning the scoping agent spends - `low`, `medium`, `high`, `xhigh` or `max`'
+        required: false
+        default: 'low'
+        type: string
       effort:
         description: 'How much reasoning the agent spends - `low`, `medium`, `high`, `xhigh` or `max`. Empty leaves the model on whatever the CLI defaults it to. This is the largest lever there is over what a run costs, and planning holds its quality a level below implementing'
         required: false
@@ -139,7 +149,7 @@ jobs:
     outputs:
       finished: ${{ steps.finished.outputs.done }}
       acked: ${{ steps.ack.outcome == 'success' || inputs.clickup_task != '' }}
-      posted: ${{ steps.post.outcome == 'success' }}
+      posted: ${{ steps.post.outcome == 'success' || steps.post_scope.outcome == 'success' }}
       base: ${{ steps.task.outputs.base }}
       from: ${{ steps.task.outputs.from }}
     permissions:
@@ -499,6 +509,7 @@ jobs:
 
       # The ClickUp counterpart of the issue staging above
       - name: Stage the ClickUp task for the agent
+        id: clickup
         if: ${{ steps.task.outputs.has_task == 'true' && inputs.clickup_task != '' }}
         uses: uniquesca/ci/ai-stage-clickup@v11
         with:
@@ -855,13 +866,134 @@ jobs:
         if: ${{ steps.task.outputs.has_task == 'true' }}
         uses: uniquesca/ci/ai-style-guide@v11
 
+      # Before a ClickUp task is planned, whether it fits this one repository. A task that needs a
+      # library changed first is split instead: the scope is posted, a person approves it, and
+      # `infra-api` makes a subtask of each part, which is then planned on its own. A subtask is
+      # one part already, so it is never scoped. Anything going wrong here, the agent included,
+      # leaves the task planned as one repository: scoping can add a step, never stop the plan.
+      - name: Work out the scope
+        id: scope
+        if: >-
+          ${{ steps.task.outputs.has_task == 'true'
+          && inputs.clickup_task != ''
+          && steps.clickup.outputs.is_subtask != 'true' }}
+        timeout-minutes: ${{ inputs.agent_timeout_minutes }}
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_federation_rule_id: ${{ inputs.anthropic_federation_rule_id }}
+          anthropic_organization_id: ${{ inputs.anthropic_organization_id }}
+          anthropic_service_account_id: ${{ inputs.anthropic_service_account_id }}
+          anthropic_workspace_id: ${{ inputs.anthropic_workspace_id }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          show_full_output: ${{ inputs.debug }}
+          prompt: |
+            You are a senior software architect. Before anything is planned, decide whether ClickUp
+            task ${{ inputs.clickup_task }} can be done in this repository alone,
+            `${{ inputs.repository || github.repository }}`.
+
+            Read these first:
+
+            - `.ai-plan/task.json` - the task, with its parent and linked tasks for context.
+            - `.ai-plan/comments.json` - the comments since the last plan or scope, oldest first.
+              A person correcting an earlier scope wins.
+            - `.ai-plan/scope.md` - the scope posted before, if there is one. Revise it rather
+              than start over.
+
+            You have no shell or network.
+
+            A task needs another repository only when the change has to be made in code this one
+            does not own: a Uniques library it depends on, under `vendor/uniquesca/` or
+            `node_modules/@uniquesca/`. Read the library there before deciding. What can be done
+            here stays here, even where a library would be a nicer home. Another application the
+            task names can be a part too, but you cannot read it: say so in its `what`.
+
+            ${{ steps.deps_prompt.outputs.instructions }}
+
+            Write `.ai-plan/scope.json`; your final message only goes to the run log.
+
+            ```json
+            {
+              "single": false,
+              "summary": "Why the task splits, or why it does not.",
+              "parts": [{"id": "P1", "repository": "uniquesca/sentry-lib", "title": "...", "what": "...",
+                         "promises": "...", "waits_on": [], "release": "minor", "why_release": "..."}]
+            }
+            ```
+
+            - `single` - true when this repository can do it alone. Then `parts` is empty, and you
+              are done.
+            - `summary` - two or three plain sentences.
+            - `parts` - in the order they are built, as few as the task allows. `repository` is
+              `owner/name`: a library's from the `repository` or `homepage` in its
+              `composer.json` or `package.json`, otherwise its package name. `title` is a short
+              imperative. `what` says what changes there, naming files and classes. `promises`
+              is what the parts after it rely on, as exact names and signatures. `waits_on` lists
+              earlier parts. `release` is `major`, `minor` or `patch` for a library, and `none`
+              for an application; `why_release` says why in a few words.
+
+            Do not plan steps: each part is planned later, on its own. Write no file but
+            `.ai-plan/scope.json`.
+          claude_args: |
+            --model ${{ inputs.scope_model }}
+            ${{ inputs.scope_effort && format('--effort {0}', inputs.scope_effort) || '' }}
+            --max-turns 40
+            --tools "Read,Grep,Glob,Write,Edit"
+            --allowedTools "Write(.ai-plan/scope.json),Edit(.ai-plan/scope.json)"
+            ${{ inputs.debug && '--debug' || '' }}
+
+      - name: Report on the scoping
+        id: scope_report
+        if: ${{ always() && steps.scope.outcome != 'skipped' }}
+        uses: uniquesca/ci/ai-run-report@v11
+        with:
+          execution_file: ${{ steps.scope.outputs.execution_file }}
+          kind: 'plan'
+
+      - name: Read the scope
+        id: scope_read
+        if: ${{ success() && steps.scope.outcome != 'skipped' }}
+        uses: uniquesca/ci/ai-render-scope@v11
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+
+      # Posted in place of a plan, with the scope attached for `infra-api` to make the subtasks from
+      # once somebody approves it. ClickUp keeps every upload, and `infra-api` reads the newest.
+      - name: Post the scope
+        id: post_scope
+        if: ${{ success() && steps.scope_read.outputs.single == 'false' }}
+        env:
+          CLICKUP_TOKEN: ${{ secrets.CLICKUP_TOKEN }}
+          CLICKUP_FILE: ${{ steps.scope_read.outputs.clickup_file }}
+          JSON_FILE: ${{ steps.scope_read.outputs.json_file }}
+          TARGET: ${{ inputs.repository || github.repository }}
+          BASE: ${{ steps.task.outputs.base }}
+          USAGE: ${{ steps.scope_report.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -c --arg footer "Requested by $COMMENTER · Scoped in $TARGET${USAGE:+ · ${USAGE//&nbsp;/ }} · " --arg run "$RUN_URL" '
+            {comment: (. + [{text: "\n"}, {text: $footer, attributes: {italic: true}},
+              {text: "Run", attributes: {italic: true, link: $run}}, {text: "\n"},
+              {text: "Reply here to correct it, then comment /ai-plan to scope it again. When it is right, comment /ai-approve to make a subtask of each part."},
+              {text: "\n"}]), notify_all: false}' "$CLICKUP_FILE" \
+            | curl -sSf --max-time 30 -X POST -H "Authorization: $CLICKUP_TOKEN" -H 'Content-Type: application/json' \
+                --data @- "https://api.clickup.com/api/v2/task/$CLICKUP_TASK/comment" > /dev/null
+
+          jq --arg repository "$TARGET" --arg base "$BASE" --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{scope: ., repository: $repository, base: $base, created_at: $created_at}' "$JSON_FILE" \
+            > "$RUNNER_TEMP/ai-scope.json"
+          curl -sSf --max-time 60 -X POST -H "Authorization: $CLICKUP_TOKEN" \
+            -F "attachment=@$RUNNER_TEMP/ai-scope.json;filename=ai-scope.json;type=application/json" \
+            "https://api.clickup.com/api/v2/task/$CLICKUP_TASK/attachment" > /dev/null
+          echo "Posted a scope of $(jq '.parts | length' "$JSON_FILE") parts on ClickUp task $CLICKUP_TASK"
+
       # The agent reads the issue itself rather than having its body interpolated into
       # this file - issue text is written by whoever opened it, and it has no business
       # being expanded into the workflow. Only the issue number and the commenter's
       # username go in, both of which Github restricts to safe characters.
       - name: Generate the plan
         id: plan
-        if: ${{ steps.task.outputs.has_task == 'true' }}
+        if: ${{ steps.task.outputs.has_task == 'true' && steps.scope_read.outputs.single != 'false' }}
         # The agent's own budget, below the job's, so running over fails this step rather
         # than the whole job
         timeout-minutes: ${{ inputs.agent_timeout_minutes }}
@@ -1077,7 +1209,7 @@ jobs:
 
       - name: Render the plan
         id: render
-        if: ${{ steps.task.outputs.has_task == 'true' }}
+        if: ${{ steps.task.outputs.has_task == 'true' && steps.scope_read.outputs.single != 'false' }}
         uses: uniquesca/ci/ai-render-plan@v11
         with:
           fallback_file: ${{ steps.report.outputs.result_file }}
@@ -1085,7 +1217,7 @@ jobs:
 
       - name: Post the plan
         id: post
-        if: ${{ steps.task.outputs.has_task == 'true' }}
+        if: ${{ steps.task.outputs.has_task == 'true' && steps.scope_read.outputs.single != 'false' }}
         env:
           PLAN_FILE: ${{ steps.render.outputs.plan_file }}
           CLICKUP_FILE: ${{ steps.render.outputs.clickup_file }}
@@ -1350,7 +1482,8 @@ jobs:
           && (steps.task.outcome == 'failure'
           || steps.verdict.outcome == 'failure'
           || steps.report.outcome == 'failure'
-          || steps.post.outcome == 'failure') }}
+          || steps.post.outcome == 'failure'
+          || steps.post_scope.outcome == 'failure') }}
         env:
           # Why the agent stopped, where it recorded one. It turns "the run went red" into
           # something actionable - an exhausted credit balance and a genuine bug look

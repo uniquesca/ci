@@ -28,6 +28,9 @@ outputs:
   display_id:
     description: 'The task''s custom ID, such as `DV-4686`, or its own ID when it has none'
     value: ${{ steps.stage.outputs.display_id }}
+  is_subtask:
+    description: 'Whether the task is a subtask - "true" or "false". A subtask is one part of a split task, in one repository'
+    value: ${{ steps.stage.outputs.is_subtask }}
   has_plan:
     description: 'Whether a plan was found - "true" or "false". With `plan_json`, whether the attachment was'
     value: ${{ steps.stage.outputs.has_plan }}
@@ -123,7 +126,16 @@ runs:
                       and (.body | test("^AI plan(: risks and unknowns|: steps|: QA acceptance criteria)?\n")))]
               end' "$RUNNER_TEMP/sorted.json" > "$RUNNER_TEMP/plan.json"
         jq -r 'map(.body) | join("\n\n")' "$RUNNER_TEMP/plan.json" > "$DIR"/plan.md
-        since=$(jq 'map(.date) | max // 0' "$RUNNER_TEMP/plan.json")
+
+        # A scope splitting the task across repositories is posted instead of a plan. The newest
+        # one is staged on its own, and the comments after it are what a rescoping reads.
+        jq -r '[.[] | select(.is_bot and (.in_reply_to | not) and (.body | startswith("AI scope\n")))] | last | .body // empty' \
+          "$RUNNER_TEMP/sorted.json" > "$DIR"/scope.md
+        scope_at=$(jq '[.[] | select(.is_bot and (.in_reply_to | not) and (.body | startswith("AI scope\n")))] | last | .date // 0' \
+          "$RUNNER_TEMP/sorted.json")
+        [[ -s "$DIR"/scope.md ]] || rm -f "$DIR"/scope.md
+
+        since=$(jq --argjson scope_at "$scope_at" 'map(.date) + [$scope_at] | max // 0' "$RUNNER_TEMP/plan.json")
         jq --argjson since "$since" 'map(select(.date > $since))' "$RUNNER_TEMP/sorted.json" > "$DIR"/comments.json
         [[ -s "$DIR"/plan.md ]] || rm -f "$DIR"/plan.md
 
@@ -151,6 +163,7 @@ runs:
           printf 'title=%s\n' "$(jq -r '.name // ""' "$RUNNER_TEMP/task.json" | tr -d '\r\n')"
           printf 'url=%s\n' "$(jq -r '.url // ""' "$RUNNER_TEMP/task.json")"
           printf 'display_id=%s\n' "$(jq -r '.custom_id // .id' "$RUNNER_TEMP/task.json")"
+          printf 'is_subtask=%s\n' "$(jq -r 'if .parent then "true" else "false" end' "$RUNNER_TEMP/task.json")"
           printf 'has_plan=%s\n' "$has_plan"
           printf 'plan_base=%s\n' "$plan_base"
           printf 'plan_created_at=%s\n' "$plan_created_at"
