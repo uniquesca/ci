@@ -1692,3 +1692,7 @@
 ## v11.57.0
 
 * New: introduced docker-image-cache CI action (8ce85e3 by George Shestayev)
+
+## v11.58.0
+
+* New: ai-plan scopes a ClickUp task first, and posts a scope splitting it across repositories when one repository is not enough (632f6b3 by George Shestayev)

@@ -1,0 +1,36 @@
+name: AI render scope
+
+description: Check the scope a planning agent wrote for a ClickUp task, and lay out a split one as ClickUp comment blocks. Never fails the job - a scope it cannot use reads as a task that fits one repository
+
+inputs:
+  scope_file:
+    description: 'File the agent wrote. See `src/ai-scope.js` for its shape'
+    required: false
+    default: '.ai-plan/scope.json'
+  repository:
+    description: 'Repository being planned in, `owner/name`. A part naming a repository without its owner gets this one''s'
+    required: true
+
+outputs:
+  single:
+    description: 'Whether the task fits this one repository - "true" or "false". "true" when the scope is missing or unusable'
+    value: ${{ steps.render.outputs.single }}
+  parts:
+    description: 'How many parts a split task has, "0" otherwise'
+    value: ${{ steps.render.outputs.parts }}
+  json_file:
+    description: 'The checked scope, as JSON. Empty unless the task is split'
+    value: ${{ steps.render.outputs.json_file }}
+  clickup_file:
+    description: 'The scope as a JSON list of ClickUp comment blocks. Empty unless the task is split'
+    value: ${{ steps.render.outputs.clickup_file }}
+
+runs:
+  using: composite
+  steps:
+    - id: render
+      shell: bash
+      env:
+        INPUT_SCOPE_FILE: ${{ inputs.scope_file }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+      run: node "$GITHUB_ACTION_PATH/render.js"

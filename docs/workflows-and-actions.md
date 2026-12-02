@@ -171,6 +171,7 @@ out.
 | [`ai-folder-map`](actions/ai-folder-map.md) | A short map of the repository's folders for an agent's prompt |
 | [`ai-render-report`](actions/ai-render-report.md) | Renders an implementing agent's report into the pull request, and keeps the status at its top current |
 | [`ai-render-plan`](actions/ai-render-plan.md) | Checks a plan's ids against the plan before it, and renders it for the issue |
+| [`ai-render-scope`](actions/ai-render-scope.md) | Checks whether a ClickUp task fits one repository, and lays out its parts when it does not |
 | [`ai-failure-summary`](actions/ai-failure-summary.md) | Writes why a run failed into its summary page, and whether each failure is flaky or broken going by earlier runs |
 | [`ai-prepare-workspace`](actions/ai-prepare-workspace.md) | Brings the application up and installs its dependencies, so an agent can run CI's checks on its own work |
 | [`ai-hold-workflow-changes`](actions/ai-hold-workflow-changes.md) | Takes an agent's workflow file edits out before the push, and posts them as a patch |

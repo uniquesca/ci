@@ -423,8 +423,8 @@ Still open from step 3d:
 
 ### Step 9: Plan and build from ClickUp
 
-Planning from a ClickUp task works. Next is building from the task in one repository, then QA steps
-for testers. Work across several repositories, with library releases in between, comes later. See [the ClickUp planning plan](https://github.com/uniquesca/infra-apps/blob/develop/docs/plans/clickup-planning.md).
+Planning and building from a ClickUp task in one repository works. Next is splitting a task across
+repositories into subtasks, then QA steps for testers. See [the ClickUp planning plan](https://github.com/uniquesca/infra-apps/blob/develop/docs/plans/clickup-planning.md).
 
 ### Step 10: Let the AI push back on bad instructions
 
