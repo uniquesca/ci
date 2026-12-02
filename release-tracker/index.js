@@ -47,8 +47,9 @@ async function main() {
             break;
         case 'post-released':
             await tracker.postReleased({
-                issueNumber: context.issue.number,
+                issueNumber: Number(input('issue')) || context.issue.number,
                 shas: { main_sha: input('main_sha'), develop_sha: input('develop_sha') },
+                automatic: input('automatic'),
             });
             break;
         case 'notes': {

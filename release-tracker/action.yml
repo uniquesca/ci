@@ -39,6 +39,12 @@ inputs:
   develop_sha:
     description: 'post-released: the develop commit the release was merged as'
     required: false
+  issue:
+    description: 'post-released: the release issue. Defaults to the issue the workflow runs on'
+    required: false
+  automatic:
+    description: 'post-released: the branch commit, when it was released automatically'
+    required: false
   notes_dir:
     description: 'notes: directory with meta.json (previousTag, head, commits), changelog.md and an optional overview.md'
     required: false
@@ -49,15 +55,15 @@ outputs:
   refused:
     description: 'command: `true` when the command was refused, with the reasons posted on the issue'
   branch:
-    description: 'start: the branch created. command: the release branch, for /release and /sync'
+    description: 'start: the branch created. command: the release branch, for /release and /sync. refresh: the branch to release automatically'
   version:
-    description: 'command: the version, for /release and /sync'
+    description: 'command: the version, for /release and /sync. refresh: the version to release automatically'
   type:
-    description: 'command: release or hotfix, for /release and /sync'
+    description: 'command: release or hotfix, for /release and /sync. refresh: of the release to release automatically'
   sha:
-    description: 'command: for /release, the branch commit the checks passed on'
+    description: 'command: for /release, and refresh: for an automatic release, the branch commit the checks passed on'
   issue:
-    description: 'start: the number of the release issue'
+    description: 'start: the number of the release issue. refresh: the issue of the release to release automatically'
 
 runs:
   using: 'node24'

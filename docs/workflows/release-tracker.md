@@ -12,7 +12,7 @@ action:
 |---|---|---|
 | `release-start.yml` | `workflow_dispatch` | Creates `release/<version>` from `develop` or `hotfix/<version>` from the main branch, and opens the issue |
 | `release-commands.yml` | `issue_comment` | Runs `/release`, `/sync`, `/abandon`, `/version` and `/status` |
-| `release-refresh.yml` | `workflow_run` of every tracked workflow | Updates the status comments, and opens the issue of a release branch made by hand |
+| `release-refresh.yml` | `workflow_run` of every tracked workflow | Updates the status comments, opens the issue of a release branch made by hand, and with `autoRelease` releases a branch whose checks passed |
 
 ## Commands
 
@@ -37,6 +37,7 @@ Comment one on the release issue. All but `/status` are for maintainers and admi
     "mainBranch": "main",
     "versionCommand": false,
     "releaseNotes": false,
+    "autoRelease": false,
     "checklist": { "title": "Release checklist", "owner": "github-login", "items": ["Tested"] },
     "phases": [
         {
@@ -71,6 +72,9 @@ All but `phases` are optional; the defaults are shown. `checklist` is left out w
   - `npmPackage` - the version in the package on GitHub Packages, `@<organisation>/<name>`.
 - **Placeholders** in `branch`, `sha` and `title`: `{branch}`, `{version}`, `{type}`, and after
   `/release`, `{main_sha}` and `{develop_sha}`.
+- **`autoRelease`** releases the branch as `/release` does, as soon as every check in the `release`
+  phase has passed on its latest commit. The refresh then needs the release token. It cannot be
+  combined with a `checklist`.
 - **`releaseNotes`** leaves room in the issue for notes the repository writes itself, through the
   action's `notes` command.
 
@@ -171,6 +175,11 @@ jobs:
       actions: read
       packages: read
     uses: uniquesca/ci/.github/workflows/release-refresh.yml@v11
+    # Only with autoRelease
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+    with:
+      release_app_id: ${{ vars.RELEASE_APP_ID }}
 ```
 
 A workflow that is not in the `workflow_run` list still shows up, but only at the next refresh.

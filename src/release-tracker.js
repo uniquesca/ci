@@ -18,8 +18,13 @@ export function normaliseConfig(raw) {
         checklist: null,
         versionCommand: false,
         releaseNotes: false,
+        autoRelease: false,
         ...raw,
     };
+    // Ticking an item starts no refresh, so an automatic release would wait for an unrelated run
+    if (config.autoRelease && config.checklist) {
+        throw new Error('release-tracker.json cannot have both autoRelease and a checklist');
+    }
     const ids = (config.phases || []).map(phase => phase.id);
     for (const id of ['release', 'post-release']) {
         if (!ids.includes(id)) {
@@ -129,7 +134,9 @@ export function issueBody(meta, config) {
         steps.push('Tick every item of the checklist above.');
     }
     steps.push(
-        'When the release checks below have passed, a maintainer posts `/release`.',
+        config.autoRelease
+            ? 'When the release checks below have passed, it is released automatically.'
+            : 'When the release checks below have passed, a maintainer posts `/release`.',
         'Follow the publication in the status comment that follows. This issue closes by itself when everything there has passed. If anything failed, fix it and close the issue by hand.'
     );
     lines.push("### What's next", ...steps.map((step, i) => `${i + 1}. ${step}`), '');
@@ -343,19 +350,26 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
         return issue.number;
     }
 
+    // Returns the commit to release when autoRelease is on and every release check passed on it
     async function refreshIssue(issue, meta) {
         const comments = await phaseComments(issue.number);
         const released = Boolean(comments['post-release']);
         const vars = { ...meta, ...(comments['post-release']?.meta || {}) };
+        const commits = released ? null : await checkedCommits(meta.branch);
         let allPassed = true;
+        let ready = null;
 
         for (const target of config.phases) {
             if (target.id !== 'release' && !released) {
                 continue;
             }
             const existing = comments[target.id];
-            const status = await phaseStatus(target, vars, released);
+            const status = await phaseStatus(target, vars, released, target.id === 'release' ? commits : null);
             allPassed = allPassed && status.passed;
+            // Without the branch the checks fall back to its last runs, and there is nothing to merge
+            if (target.id === 'release' && !released && config.autoRelease && status.passed && commits !== null) {
+                ready = [...commits][0];
+            }
             if (!existing && !status.started) {
                 continue;
             }
@@ -371,16 +385,30 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
             await comment(issue.number, `Every check of ${titleFor(meta)} has passed. Closing.`);
             await api.rest.issues.update({ ...repo, issue_number: issue.number, state: 'closed' });
         }
+        return ready;
     }
 
     // A release branch made by hand gets its issue when its first workflow completes. A run can
     // complete after /abandon deleted its branch, and that must not reopen an issue for it.
+    // With autoRelease, sets the `issue`, `branch`, `version`, `type` and `sha` outputs for the
+    // first release that is ready; the workflow merges and tags it. Any other waits for the next
+    // refresh, which the publication of this one starts.
     async function refresh(branch = '') {
         if (isReleaseBranch(branch) && (await refExists(`heads/${branch}`))) {
             await openIssue(branch);
         }
+        let chosen = false;
         for (const { issue, meta } of await trackedIssues()) {
-            await refreshIssue(issue, meta);
+            const sha = await refreshIssue(issue, meta);
+            if (sha && !chosen) {
+                chosen = true;
+                log(`${titleFor(meta)} passed every release check on \`${sha.slice(0, 7)}\`; releasing it`);
+                core.setOutput('issue', String(issue.number));
+                core.setOutput('branch', meta.branch);
+                core.setOutput('version', meta.version);
+                core.setOutput('type', meta.type);
+                core.setOutput('sha', sha);
+            }
         }
     }
 
@@ -613,10 +641,13 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
     }
 
     // `shas` are the commits the release was merged as, `{ main_sha, develop_sha }`, for the
-    // post-release checks that run on them
-    async function postReleased({ issueNumber, shas }) {
+    // post-release checks that run on them. `automatic` is the commit an automatic release merged.
+    async function postReleased({ issueNumber, shas, automatic = '' }) {
         const { data: issue } = await api.rest.issues.get({ ...repo, issue_number: issueNumber });
         const meta = parseIssueMeta(issue.body);
+        if (automatic) {
+            await comment(issueNumber, `Every release check passed on \`${automatic.slice(0, 7)}\`, so ${titleFor(meta)} was released automatically.`);
+        }
         const target = phase('post-release');
         const status = await phaseStatus(target, { ...meta, ...shas });
         await comment(issueNumber, phaseBody(target, shas, status.results));
