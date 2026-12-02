@@ -208,3 +208,48 @@ test('refresh opens an issue for a release branch made by hand', async () => {
 test('refresh opens no issue when the branch is gone, as after /abandon', async () => {
     assert.equal(await refreshAfterRun(false), false);
 });
+
+test('normaliseConfig refuses autoRelease with a checklist', () => {
+    assert.throws(() => normaliseConfig({ phases, autoRelease: true, checklist: { items: ['Tested'] } }), /autoRelease/);
+});
+
+// A refresh of one open issue, with the release checks' runs given
+async function autoRefresh({ autoRelease = true, runs = [passedOn('h1')], comments = [], branchExists = true }) {
+    const api = fakeApi({ runs, comments });
+    api.rest.issues.listForRepo = async () => [{ ...issue }];
+    api.rest.issues.updateComment = async () => ({ data: {} });
+    if (!branchExists) {
+        api.rest.repos.getBranch = async () => {
+            throw Object.assign(new Error('Not Found'), { status: 404 });
+        };
+    }
+    api.rest.repos.getReleaseByTag = async () => {
+        throw Object.assign(new Error('Not Found'), { status: 404 });
+    };
+    const core = fakeCore();
+    const tracker = createTracker({ api, repo: { owner: 'o', repo: 'r' }, config: normaliseConfig({ phases, autoRelease }), core, log: () => {} });
+    await tracker.refresh('');
+    return core.outputs;
+}
+
+test('refresh hands over a release whose checks passed, with autoRelease', async () => {
+    const outputs = await autoRefresh({});
+    assert.equal(outputs.sha, 'h1');
+    assert.equal(outputs.issue, '7');
+    assert.equal(outputs.branch, 'release/1.2.0');
+    assert.equal(outputs.version, '1.2.0');
+});
+
+test('refresh releases nothing without autoRelease, while a check fails, or once released', async () => {
+    assert.equal((await autoRefresh({ autoRelease: false })).sha, undefined);
+    assert.equal((await autoRefresh({ runs: [{ ...passedOn('h1'), conclusion: 'failure' }] })).sha, undefined);
+    assert.equal((await autoRefresh({ comments: [{ body: '<!-- release-tracker:post-release {} -->' }] })).sha, undefined);
+});
+
+test('refresh releases nothing when the branch is gone', async () => {
+    assert.equal((await autoRefresh({ branchExists: false })).sha, undefined);
+});
+
+test('the issue says an autoRelease release goes out by itself', () => {
+    assert.match(issueBody(meta, normaliseConfig({ phases, autoRelease: true })), /released automatically/);
+});

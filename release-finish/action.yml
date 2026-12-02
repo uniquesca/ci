@@ -1,0 +1,79 @@
+name: Release finish
+
+description: Merges a release or hotfix branch into the main branch and develop, tags the version and deletes the branch. What `git flow release finish` does. Used by release-commands.yml and release-refresh.yml
+
+inputs:
+  branch:
+    description: 'The release or hotfix branch'
+    required: true
+  version:
+    description: 'The version to tag, x.y.z'
+    required: true
+  sha:
+    description: 'The branch commit the checks passed on. Only this commit is merged, and the release stops if the branch has moved on'
+    required: true
+  token:
+    description: 'Token to push with. Not GITHUB_TOKEN: the tag has to start the publishing'
+    required: true
+  config_file:
+    description: 'Path of the release tracker settings, read from develop for `mainBranch`'
+    required: false
+    default: '.github/release-tracker.json'
+
+outputs:
+  main_sha:
+    description: 'The main branch commit the release was merged as'
+    value: ${{ steps.release.outputs.main_sha }}
+  develop_sha:
+    description: 'The develop commit the release was merged as'
+    value: ${{ steps.release.outputs.develop_sha }}
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/checkout@v6
+      with:
+        token: ${{ inputs.token }}
+        ref: develop
+        fetch-depth: 0
+
+    # The tag is pushed with the release token, so it starts the repository's publishing workflow
+    - name: Merge, tag and push
+      id: release
+      shell: bash
+      env:
+        BRANCH: ${{ inputs.branch }}
+        VERSION: ${{ inputs.version }}
+        SHA: ${{ inputs.sha }}
+        CONFIG_FILE: ${{ inputs.config_file }}
+      run: |
+        # The checks passed on SHA. A push since then has not been checked, and deleting the branch
+        # at the end would lose it
+        if [ "$(git rev-parse "origin/$BRANCH")" != "$SHA" ]; then
+          echo "::error::$BRANCH has moved on since its checks were read. Wait for the checks on the new commit, then /release again"
+          exit 1
+        fi
+
+        main=$(jq -r '.mainBranch // "main"' "$CONFIG_FILE")
+        git config user.email "gha@uniques.ca"
+        git config user.name "GitHub Actions"
+
+        git checkout -B "$main" "origin/$main"
+        git merge --no-ff "$SHA" -m "Merge branch '$BRANCH'"
+        git tag -a "$VERSION" -m "$VERSION"
+
+        git checkout -B develop origin/develop
+        git merge --no-ff "$VERSION" -m "Merge tag '$VERSION' into develop"
+
+        # All or nothing, so a rejected push cannot leave the main branch released and develop
+        # behind. It also keeps a /release and an automatic release running at once from both
+        # merging. The tag goes separately and last: GitHub rejects a push that updates more than
+        # two protected refs, and the tag should only publish once both branches are in
+        git push --atomic origin "$main" develop
+        git push origin "refs/tags/$VERSION"
+        # Only if nobody pushed to it meanwhile
+        git push --force-with-lease="refs/heads/$BRANCH:$SHA" origin --delete "$BRANCH" \
+          || echo "::warning::$BRANCH got a new commit during the release and was kept. Merge it into develop by hand"
+
+        echo "main_sha=$(git rev-parse "$main")" >> "$GITHUB_OUTPUT"
+        echo "develop_sha=$(git rev-parse develop)" >> "$GITHUB_OUTPUT"
