@@ -95,10 +95,6 @@ jobs:
         with:
           php-version: ${{ matrix.setup.php.version }}
           extensions: ${{ matrix.setup.php.extensions }}
-          # Off here and turned on for the one step that needs it, further down. The matrix adds
-          # `xdebug` to every leg, and in coverage mode it costs every line of PHP that runs under
-          # it - Composer, PHP_CodeSniffer and Psalm all pay for a report only PHPUnit produces
-          ini-values: xdebug.mode=off
 
       - name: Checkout code
         uses: actions/checkout@v7
@@ -242,12 +238,10 @@ jobs:
 
       - name: Run PHPUnit
         if: env.phpunit == 1
-        # `XDEBUG_MODE` overrides the `xdebug.mode` the setup step left off, and only for this
-        # step - so coverage is collected where it is wanted and nowhere else
-        env:
-          XDEBUG_MODE: coverage
+        # Nothing here reads a coverage report, and without a coverage driver PHPUnit warns and
+        # fails on a `<coverage>` block. `prepare-release.yml` collects coverage.
         run: |
-          "$AI_REPORT" run phpunit.log php ./vendor/bin/phpunit
+          "$AI_REPORT" run phpunit.log php ./vendor/bin/phpunit --no-coverage
 
       - name: Run Psalm
         run: |

@@ -50,12 +50,9 @@ so the repository has to be checked out first.
 |---|---|---|
 | `os` | `ubuntu-latest` | Runner the entry's job runs on |
 | `php.version` | `8.1` | PHP version to set up |
-| `php.extensions` | `''` | Space-separated extensions for `shivammathur/setup-php` |
+| `php.extensions` | `''` | Comma-separated extensions for `shivammathur/setup-php` |
 | `default` | `false` | Marks the entry [`get-default-ci-environment`](get-default-ci-environment.md) picks |
 | `locked` | `false` | `true` installs from the lock file, `false` updates - see [`install-packages`](install-packages.md) |
-
-**`xdebug` is added to every entry's extensions** if it is not there already, because it is what
-makes coverage work and a matrix that omits it produces a coverage report of nothing.
 
 ### No file, or no matrix in it
 
