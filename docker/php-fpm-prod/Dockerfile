@@ -7,9 +7,6 @@ FROM ${PHP_BASE_IMAGE} AS php
 RUN --mount=type=bind,source=docker/php-minimum-version.sh,target=/tmp/php-minimum-version.sh \
     sh /tmp/php-minimum-version.sh
 
-ARG NODE_VERSION=20
-ENV NODE_VERSION=${NODE_VERSION}
-
 # Set by Buildx to the platform being built
 ARG TARGETARCH
 
@@ -23,9 +20,7 @@ COPY docker/php-fpm-prod/entrypoint.sh /usr/local/bin/uniques-php-entrypoint
 COPY docker/supervisor/cron.sh /usr/local/bin/uniques-cron
 COPY docker/supervisor/fatal.sh /usr/local/bin/uniques-supervisor-fatal
 
-ENV NVM_DIR=/usr/local/nvm
 ENV COMPOSER_HOME=/.composer/
-ENV YARN_CACHE_FOLDER=/yarn/cache/
 ENV INSTALL_PHP_EXTENSIONS_NO_DEPS=1
 
 RUN \
@@ -88,39 +83,7 @@ COPY docker/php-fpm-prod/web.conf /etc/supervisor/conf.d/web.conf
 RUN \
     # Set up Composer \
     mkdir -p $COMPOSER_HOME; \
-    chmod 777 $COMPOSER_HOME -Rf; \
-    \
-    # Set up Yarn \
-    # TODO See if we want more persistent cache for Yarn \
-    mkdir -p $YARN_CACHE_FOLDER; \
-    chmod 777 $YARN_CACHE_FOLDER -Rf; \
-    touch /.yarnrc; \
-    chmod 666 /.yarnrc; \
-    \
-    # Set up npm \
-    mkdir -p $NVM_DIR; \
-    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash; \
-    . $NVM_DIR/nvm.sh; \
-    nvm install $NODE_VERSION; \
-    nvm alias default $NODE_VERSION; \
-    nvm use default; \
-    npm install -g yarn; \
-    npm cache clean --force; \
-    nvm cache clear; \
-    mkdir /.npm -p; \
-    chmod 777 /.npm -Rf;
-
-# Update PATH to use the actual nvm versioned node directory
-ENV NODE_PATH=$NVM_DIR/versions/node/v$NODE_VERSION.*/lib/node_modules
-ENV PATH=$NVM_DIR/versions/node/v$NODE_VERSION.*/bin:$PATH
-
-# Copy CI helper scripts
-COPY src/environment.js /usr/local/lib/ci/environment.js
-COPY src/config.js /usr/local/lib/ci/config.js
-COPY src/package.json /usr/local/lib/ci/package.json
-
-# Install nunjucks
-RUN bash -c ". \$NVM_DIR/nvm.sh && nvm use default && cd /usr/local/lib/ci/ && npm install && npm cache clean --force"
+    chmod 777 $COMPOSER_HOME -Rf;
 
 ENTRYPOINT ["uniques-php-entrypoint"]
 CMD ["php-fpm"]
