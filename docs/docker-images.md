@@ -23,7 +23,8 @@ All the images contain:
    * zip 
    * git 
    * logrotate
-   * nano
+   * less, openssh-client, patch
+   * nano - DEV images only
 2. PHP Extensions: 
    * dom
    * gettext

@@ -35,14 +35,18 @@ RUN \
     rm /bin/sh && ln -s /bin/bash /bin/sh; \
     \
     # Upgrade everything and install additional tools\
-    apt-get update && apt-get upgrade -y && apt-get install -y \
+    # git and patch-applying Composer plugins rely on less, openssh-client and patch, which only come as recommended packages \
+    apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
       default-mysql-client  \
       jq  \
       zip  \
       git  \
+      less \
       logrotate \
-      nano \
+      openssh-client \
+      patch \
       supervisor; \
+    rm -rf /var/lib/apt/lists/*; \
     \
     # PEAR before 1.10.18 cannot read the chunked responses some of PECL's CDN edges send, and \
     # fails on any extension it downloads. It cannot fetch its own upgrade either, nor check the \
@@ -101,6 +105,8 @@ RUN \
     nvm alias default $NODE_VERSION; \
     nvm use default; \
     npm install -g yarn; \
+    npm cache clean --force; \
+    nvm cache clear; \
     mkdir /.npm -p; \
     chmod 777 /.npm -Rf;
 
@@ -114,7 +120,7 @@ COPY src/config.js /usr/local/lib/ci/config.js
 COPY src/package.json /usr/local/lib/ci/package.json
 
 # Install nunjucks
-RUN bash -c ". \$NVM_DIR/nvm.sh && nvm use default && cd /usr/local/lib/ci/ && npm install"
+RUN bash -c ". \$NVM_DIR/nvm.sh && nvm use default && cd /usr/local/lib/ci/ && npm install && npm cache clean --force"
 
 ENTRYPOINT ["uniques-php-entrypoint"]
 CMD ["php-fpm"]
