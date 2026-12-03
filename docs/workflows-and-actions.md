@@ -86,6 +86,7 @@ How the three fit together, and the setup they share: [AI assisted development](
 |---|---|
 | [`deploy.yml`](workflows/deploy.md) | Deploys over SSH to a server that runs the application directly |
 | [`docker-deploy.yml`](workflows/docker-deploy.md) | Deploys over SSH to a Docker host, through `task.sh` |
+| [`compose-deploy.yml`](workflows/compose-deploy.md) | Deploys one directory over SSH to a Docker host and runs Docker Compose there |
 
 ## Actions
 
