@@ -7,9 +7,6 @@ FROM ${PHP_BASE_IMAGE} AS php
 RUN --mount=type=bind,source=docker/php-minimum-version.sh,target=/tmp/php-minimum-version.sh \
     sh /tmp/php-minimum-version.sh
 
-ARG NODE_VERSION=20
-ENV NODE_VERSION=${NODE_VERSION}
-
 # Set by Buildx to the platform being built
 ARG TARGETARCH
 
@@ -20,7 +17,7 @@ ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/do
 ADD https://github.com/aptible/supercronic/releases/latest/download/supercronic-linux-${TARGETARCH} /usr/local/bin/supercronic
 
 # Setting up apache
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     apache2 \
     && rm -rf /var/lib/apt/lists/*
 RUN a2enmod proxy proxy_fcgi headers expires filter deflate rewrite
@@ -29,9 +26,7 @@ COPY docker/php-apachefpm-prod/entrypoint.sh /usr/local/bin/uniques-php-entrypoi
 COPY docker/supervisor/cron.sh /usr/local/bin/uniques-cron
 COPY docker/supervisor/fatal.sh /usr/local/bin/uniques-supervisor-fatal
 
-ENV NVM_DIR=/usr/local/nvm
 ENV COMPOSER_HOME=/.composer/
-ENV YARN_CACHE_FOLDER=/yarn/cache/
 ENV INSTALL_PHP_EXTENSIONS_NO_DEPS=1
 
 RUN \
@@ -41,14 +36,19 @@ RUN \
     rm /bin/sh && ln -s /bin/bash /bin/sh; \
     \
     # Upgrade everything and install additional tools\
-    apt-get update && apt-get upgrade -y && apt-get install -y \
+    # git, apache2 and patch-applying Composer plugins rely on less, openssh-client, patch and ssl-cert, which only come as recommended packages \
+    apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
       default-mysql-client  \
       jq  \
       zip  \
       git  \
+      less \
       logrotate \
-      nano \
+      openssh-client \
+      patch \
+      ssl-cert \
       supervisor; \
+    rm -rf /var/lib/apt/lists/*; \
     \
     # PEAR before 1.10.18 cannot read the chunked responses some of PECL's CDN edges send, and \
     # fails on any extension it downloads. It cannot fetch its own upgrade either, nor check the \
@@ -90,37 +90,7 @@ COPY docker/php-apachefpm-prod/web.conf /etc/supervisor/conf.d/web.conf
 RUN \
     # Set up Composer \
     mkdir -p $COMPOSER_HOME; \
-    chmod 777 $COMPOSER_HOME -Rf; \
-    \
-    # Set up Yarn \
-    # TODO See if we want more persistent cache for Yarn \
-    mkdir -p $YARN_CACHE_FOLDER; \
-    chmod 777 $YARN_CACHE_FOLDER -Rf; \
-    touch /.yarnrc; \
-    chmod 666 /.yarnrc; \
-    \
-    # Set up npm \
-    mkdir -p $NVM_DIR; \
-    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash; \
-    . $NVM_DIR/nvm.sh; \
-    nvm install $NODE_VERSION; \
-    nvm alias default $NODE_VERSION; \
-    nvm use default; \
-    npm install -g yarn; \
-    mkdir /.npm -p; \
-    chmod 777 /.npm -Rf;
-
-# Update PATH to use the actual nvm versioned node directory
-ENV NODE_PATH=$NVM_DIR/versions/node/v$NODE_VERSION.*/lib/node_modules
-ENV PATH=$NVM_DIR/versions/node/v$NODE_VERSION.*/bin:$PATH
-
-# Copy CI helper scripts
-COPY src/environment.js /usr/local/lib/ci/environment.js
-COPY src/config.js /usr/local/lib/ci/config.js
-COPY src/package.json /usr/local/lib/ci/package.json
-
-# Install nunjucks
-RUN bash -c ". \$NVM_DIR/nvm.sh && nvm use default && cd /usr/local/lib/ci/ && npm install"
+    chmod 777 $COMPOSER_HOME -Rf;
 
 ENTRYPOINT ["uniques-php-entrypoint"]
 CMD ["php-fpm"]

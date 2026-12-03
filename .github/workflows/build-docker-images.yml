@@ -140,14 +140,11 @@ jobs:
         run: |
           set -u
 
-          # 5.6 predates every base image the others are built on, and the newest Node it can be
-          # asked to carry
+          # 5.6 predates every base image the others are built on
           if [[ "$PHP_VERSION" == '5.6' ]]; then
             suite='stretch'
-            node_version='16'
           else
             suite='trixie'
-            node_version='24'
           fi
 
           case "$VARIANT" in
@@ -175,7 +172,6 @@ jobs:
             echo "base=$base"
             echo "tags=$tags"
             echo "repository=ghcr.io/uniquesca/php-${VARIANT}-prod"
-            echo "node_version=$node_version"
             # Kept in the image's own package, which already grants this repository the Write role
             # the images are pushed with. One cache per PHP version and architecture: they share a
             # package, and a single ref would have each build overwrite the last one's cache
@@ -193,11 +189,10 @@ jobs:
           build-args: |
             PHP_VERSION=${{ matrix.php-version }}
             PHP_BASE_IMAGE=${{ steps.image.outputs.base }}
-            NODE_VERSION=${{ steps.image.outputs.node_version }}
             PACKAGES_REFRESH=${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
-          # What makes a one-line change to a Dockerfile cost one layer instead of an apt install,
-          # a Node build and every PHP extension. `mode=max` so the intermediate layers are kept
-          # too, not just the ones in the final image
+          # What makes a one-line change to a Dockerfile cost one layer instead of an apt install
+          # and every PHP extension. `mode=max` so the intermediate layers are kept too, not just
+          # the ones in the final image
           cache-from: type=registry,ref=${{ steps.image.outputs.cache }}
           cache-to: type=registry,ref=${{ steps.image.outputs.cache }},mode=max
           # Buildx would otherwise attach a provenance attestation, listed in the image as an
@@ -372,6 +367,14 @@ jobs:
 
           # No `PHP_BASE_IMAGE`: each DEV Dockerfile defaults it to its own PROD image at this
           # version, which is exactly what `prod-merge` published
+
+          # The newest Node that PHP 5.6's base image can carry
+          if [[ "$PHP_VERSION" == '5.6' ]]; then
+            node_version='16'
+          else
+            node_version='24'
+          fi
+
           case "$VARIANT" in
             apachemod)
               tags="ghcr.io/uniquesca/php-apachemod-dev:${PHP_VERSION},ghcr.io/uniquesca/php-dev:${PHP_VERSION}"
@@ -391,6 +394,7 @@ jobs:
           {
             echo "tags=$tags"
             echo "repository=ghcr.io/uniquesca/php-${VARIANT}-dev"
+            echo "node_version=$node_version"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and push
@@ -402,6 +406,7 @@ jobs:
           outputs: type=image,name=${{ steps.image.outputs.repository }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             PHP_VERSION=${{ matrix.php-version }}
+            NODE_VERSION=${{ steps.image.outputs.node_version }}
           provenance: false
 
       - name: Hand the digest to the merge

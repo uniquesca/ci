@@ -23,7 +23,7 @@ All the images contain:
    * zip 
    * git 
    * logrotate
-   * nano
+   * less, openssh-client, patch
 2. PHP Extensions: 
    * dom
    * gettext
@@ -38,15 +38,15 @@ All the images contain:
    * tidy
    * xml
    * zip
-3. Node 24
-   * Yarn - installed globally through NPM
-4. Additional tools:
+3. Additional tools:
    * supercronic
-   * config processing layer (documentation to be added) 
 
-DEV images additional have:
+DEV images also have:
 1. PHP Extensions:
    * xdebug
+2. nano
+3. Node 24 (16 on PHP 5.6), npm and Yarn, copied from the official `node` image
+4. config processing layer (documentation to be added)
 
 ## What runs in a container
 

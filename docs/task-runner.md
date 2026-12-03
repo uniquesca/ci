@@ -78,7 +78,7 @@ compose_project="${COMPOSE_PROJECT_NAME:-officio}"
 task_clear_cache() { app ./scripts/cache.sh; }
 
 task_yarn() {
-  app bash -c '. "$NVM_DIR/nvm.sh" && nvm use default && yarn "$@"' yarn "$@"
+  app yarn "$@"
 }
 
 task_mysql() {

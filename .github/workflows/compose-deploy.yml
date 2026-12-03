@@ -1,0 +1,178 @@
+name: Compose deploy
+
+on:
+  workflow_call:
+    secrets:
+      SSH_KEY:
+        description: 'SSH private key to use to connect to the host'
+        required: true
+      GITHUB_ACCESS_TOKEN:
+        description: 'GitHub token the server logs into ghcr.io with'
+        required: false
+      ENV_VARIABLES:
+        description: 'JSON object of variables the config files are rendered with'
+        required: false
+    inputs:
+      host:
+        description: 'Address of the server'
+        required: true
+        type: string
+      username:
+        description: 'SSH login'
+        required: true
+        type: string
+      port:
+        description: 'SSH port'
+        required: false
+        default: '22'
+        type: string
+      source_directory:
+        description: 'Directory of the repository to deploy'
+        required: true
+        type: string
+      deployment_path:
+        description: 'Absolute path on the server the source directory is copied into'
+        required: true
+        type: string
+      ref:
+        description: 'Branch, tag or sha to deploy. Defaults to the one that triggered the run'
+        required: false
+        default: ''
+        type: string
+      exclude:
+        description: 'Paths on the server the sync leaves alone, one rsync pattern per line'
+        required: false
+        default: ''
+        type: string
+      docker_up_args:
+        description: 'Arguments for docker compose up -d'
+        required: false
+        default: '--remove-orphans --build'
+        type: string
+      timeout_minutes:
+        description: 'Timeout for the deployment'
+        required: false
+        default: 15
+        type: number
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    env:
+      SOURCE_DIRECTORY: ${{ inputs.source_directory }}
+      DEPLOYMENT_PATH: ${{ inputs.deployment_path }}
+      TARGET: ${{ inputs.username }}@${{ inputs.host }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Check the source directory
+        run: |
+          if [ ! -d "$SOURCE_DIRECTORY" ]; then
+            echo "::error::$SOURCE_DIRECTORY does not exist in the repository"
+            exit 1
+          fi
+          for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+            [ -f "$SOURCE_DIRECTORY/$f" ] && exit 0
+          done
+          echo "::error::$SOURCE_DIRECTORY has no compose file"
+          exit 1
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          PORT: ${{ inputs.port }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          cat > ~/.ssh/config <<EOF
+          Host *
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            Port $PORT
+            StrictHostKeyChecking accept-new
+            ServerAliveInterval 30
+          EOF
+
+      # Before the sync, which fills the directory
+      - name: Check for a first deployment
+        id: first
+        run: |
+          path=$(printf %q "$DEPLOYMENT_PATH")
+          # shellcheck disable=SC2029 # expanded here on purpose, quoted by printf %q
+          contents=$(ssh "$TARGET" "mkdir -p $path && find $path -mindepth 1 -maxdepth 1 | head -n1")
+          if [ -z "$contents" ]; then
+            echo "First deployment: $DEPLOYMENT_PATH is empty"
+            echo "result=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Process configs
+        uses: uniquesca/ci/prepare-environment@v11
+        with:
+          env_variables: ${{ secrets.ENV_VARIABLES || '{}' }}
+          working_directory: ${{ inputs.source_directory }}
+
+      # --delete makes the server match the directory. What `exclude` names is neither copied nor
+      # deleted, so runtime data on the server must be listed there
+      - name: Sync the directory
+        env:
+          EXCLUDE: ${{ inputs.exclude }}
+        run: |
+          excludes=()
+          while IFS= read -r pattern; do
+            [ -n "$pattern" ] && excludes+=("--exclude=$pattern")
+          done <<< "$EXCLUDE"
+
+          rsync -rlptz --delete --exclude=.git "${excludes[@]}" \
+            "$SOURCE_DIRECTORY/" "$TARGET:$(printf %q "$DEPLOYMENT_PATH")/"
+
+      # The commands come from the repository's own environment file, so they are run as written.
+      # The script is put together here, where jq is, and the server only needs bash and docker
+      - name: Start and run the deployment commands
+        env:
+          FIRST: ${{ steps.first.outputs.result }}
+          UP_ARGS: ${{ inputs.docker_up_args }}
+          GH_TOKEN: ${{ secrets.GITHUB_ACCESS_TOKEN }}
+        run: |
+          env_file="$SOURCE_DIRECTORY/_ci_environment.json"
+          script=$(mktemp)
+          {
+            echo 'set -euo pipefail'
+            echo "trap 'echo \"❌ Deployment failed at line \$LINENO: \$BASH_COMMAND (exit \$?)\"' ERR"
+            echo "cd $(printf %q "$DEPLOYMENT_PATH")"
+            if [ -n "$GH_TOKEN" ]; then
+              # Login failure only matters when an image is pulled, and then `up` says so
+              echo "docker login ghcr.io -u github --password-stdin <<< $(printf %q "$GH_TOKEN") || true"
+            fi
+            echo "docker compose up -d $UP_ARGS"
+
+            # This order, whatever the order in the file. A missing command is skipped
+            for step in init start migrate cache; do
+              [ "$step" = init ] && [ "$FIRST" != true ] && continue
+              cmd=""
+              [ -f "$env_file" ] && cmd=$(jq -r --arg s "$step" '.deploy[$s] // empty' "$env_file")
+              if [ -n "$cmd" ]; then
+                echo "echo '▶ $step'"
+                printf '%s\n' "$cmd"
+              fi
+            done
+          } > "$script"
+
+          ssh "$TARGET" 'bash -s' < "$script"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
