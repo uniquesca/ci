@@ -1705,3 +1705,8 @@
 
 * New: release tracker releases a branch by itself once its release checks pass, with autoRelease (59d09b3 by George Shestayev)
 * New: release-finish action, the merge and tag behind /release and autoRelease (59d09b3 by George Shestayev)
+
+## v11.59.1
+
+* Fix: xdebug is added to the PHP extensions with a comma, so setup-php installs it (#36) (0f57263 by Jeremy Tsang)
+* Update: PHP QA checks run PHPUnit without coverage, and qa-ci-matrix no longer adds xdebug (905fcd0 by George Shestayev)
