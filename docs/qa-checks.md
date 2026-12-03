@@ -36,7 +36,7 @@ What happens on each run:
 
 1. The job matrix is read from `_ci_environment.json` by
    [`qa-ci-matrix`](actions/qa-ci-matrix.md). Every entry gets its own parallel job, with
-   its own OS and PHP version, and `xdebug` is added to the extensions so coverage works.
+   its own OS and PHP version.
    A repository without that file gets one job on PHP 8.2.
 2. PHP is set up for that matrix entry, the repository is checked out, and `setup_cmd` runs
    if given.
@@ -55,8 +55,7 @@ What happens on each run:
    left. This is before the tests, so a failing test cannot stop a fix that is ready from landing.
    [Details, and what it needs](#automatic-code-style-fixes).
 7. PHPUnit runs, then Psalm. `fail-fast` is off, so one PHP version failing does not cancel the
-   others. Xdebug is in coverage mode for PHPUnit and off for everything else, which is most of
-   what keeps Composer, PHP_CodeSniffer and Psalm quick.
+   others. PHPUnit runs with `--no-coverage`; coverage is collected at release.
 
 The MySQL steps are skipped entirely when the repository has no PHPUnit configuration -
 there would be nothing to use the database.
