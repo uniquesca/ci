@@ -1710,3 +1710,13 @@
 
 * Fix: xdebug is added to the PHP extensions with a comma, so setup-php installs it (#36) (0f57263 by Jeremy Tsang)
 * Update: PHP QA checks run PHPUnit without coverage, and qa-ci-matrix no longer adds xdebug (905fcd0 by George Shestayev)
+
+## v11.60.0
+
+* BREAKING: PROD Docker images no longer include Node, Yarn or the config helper; they are in the DEV images (8302468 by George Shestayev)
+* Fix: DEV images no longer run apk, which does not exist on their Debian base (8302468 by George Shestayev)
+* Fix: DEV images no longer run apk, which does not exist on their Debian base (fcfaf7f by George Shestayev)
+* New: compose-deploy workflow deploys one directory over SSH and runs Docker Compose and the deploy commands from _ci_environment.json (8c01863 by George Shestayev)
+* Update: DEV images take Node, npm and Yarn from the official node image instead of nvm, and keep a stub nvm.sh for scripts that load it (8302468 by George Shestayev)
+* Update: Docker images skip recommended packages, apt lists and npm caches, and nano is in the DEV images only (8302468 by George Shestayev)
+* Update: Docker images skip recommended packages, apt lists and npm caches, and nano is in the DEV images only (fcfaf7f by George Shestayev)
