@@ -1720,3 +1720,9 @@
 * Update: DEV images take Node, npm and Yarn from the official node image instead of nvm, and keep a stub nvm.sh for scripts that load it (8302468 by George Shestayev)
 * Update: Docker images skip recommended packages, apt lists and npm caches, and nano is in the DEV images only (8302468 by George Shestayev)
 * Update: Docker images skip recommended packages, apt lists and npm caches, and nano is in the DEV images only (fcfaf7f by George Shestayev)
+
+## v11.61.0
+
+* Update: bump dependencies job now accepts changelog (6c37e56 by George Shestayev)
+* Update: introducing PHP QA checks result, so that we can require it to pass in the libraries (6c37e56 by George Shestayev)
+* Update: disabling automerge for major releases (6c37e56 by George Shestayev)
