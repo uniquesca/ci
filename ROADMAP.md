@@ -136,6 +136,12 @@ branch, and a person takes it from there. Still to do:
 - A command to roll back what it pushed.
 - Move `ai-plan.yml`'s install steps onto `ai-prepare-workspace`.
 
+### Require the PHP checks
+
+Libraries that call `php-qa-checks.yml` can merge with PHPUnit failing: their PHP checks are not
+required on the default branch. Once a release carries the `PHP QA checks result` job, add it to
+`required_checks` for each of them in `devops-github`.
+
 ## For v12
 
 These are breaking changes, so they wait for the next major version.

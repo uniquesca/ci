@@ -272,3 +272,23 @@ jobs:
           # default - without this the report is written and then silently dropped
           include-hidden-files: true
           if-no-files-found: ignore
+
+  # The one check to require in a ruleset: the names above carry the matrix leg, so they change
+  # whenever `_ci_environment.json` does. `always()`, because GitHub counts a skipped required
+  # check as passed, and without it a failure above would skip this job
+  result:
+    name: PHP QA checks result
+    needs: [ matrix, php-qa ]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Check the jobs above
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A job ended with: $result"
+              exit 1
+            fi
+          done

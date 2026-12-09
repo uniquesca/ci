@@ -38,6 +38,7 @@ jobs:
 | Input | Type | Default | Description |
 |---|---|---|---|
 | `packages` | string | | **Required.** One `name@version` per line. A name starting with `@` is a Yarn package |
+| `changelog` | string | | Changelog of the release behind the bump. Goes into the pull request description; a `BREAKING:` line in it stops [auto-merge](auto-merge.md) |
 | `base_branch` | string | `develop` | Branch the pull request is opened against |
 | `allowed_prefixes` | string | `uniquesca/ @uniquesca/` | Space-separated name prefixes that may be bumped |
 | `php_version` | string | `8.2` | PHP version Composer resolves the lock file for |
@@ -83,6 +84,13 @@ The run fails, and opens nothing, when:
 | A constraint is not a plain version with `^`, `~`, `>=` or nothing | `^1.0 \|\| ^2.0`, `self.version` or an `npm:` alias has no single right answer |
 
 Nothing is changed if one entry in the list is wrong.
+
+### The changelog
+
+Lines starting with `BREAKING:` (after an optional `*`, `-` or `+`) are copied to the top of the
+description, then the whole changelog follows. A description over 60,000 characters is cut, so a
+long changelog loses its end, never the breaking lines. The pull request is updated with the new
+description when the same bump runs again.
 
 ### Running it again
 

@@ -45,6 +45,9 @@ A bump opened by [`bump-dependencies.yml`](bump-dependencies.md). All of these h
 - It changes only `composer.json`, `package.json` and lock files, plus `installedPaths` if set (for
   repositories that commit `vendor/` or `node_modules`). In the manifests, only the lines of packages
   starting with `packagePrefixes` (`uniquesca/`, `@uniquesca/`) change.
+- No package moves to a new major version.
+- Its description lists no breaking changes: no line starting with `BREAKING:`, as
+  `bump-dependencies.yml` writes them from its `changelog` input.
 
 ```json
 { "rule": "dependency-bump", "installedPaths": ["vendor"] }
