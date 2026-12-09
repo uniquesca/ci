@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkState, createAutoMerge, decide, normalisePolicy, onlyAllowedDependencyLines } from '../src/auto-merge.js';
+import { checkState, createAutoMerge, decide, listsBreakingChanges, majorBumps, normalisePolicy, onlyAllowedDependencyLines } from '../src/auto-merge.js';
 
 const POLICY_FILE = '.github/merge-policy.json';
 const policy = normalisePolicy({ allow: [{ rule: 'dependency-bump' }] });
@@ -58,6 +58,37 @@ test('installed paths may change when configured', () => {
     assert.equal(reviewReasons(bump({ files })).length, 1);
     const withVendor = normalisePolicy({ allow: [{ rule: 'dependency-bump', installedPaths: ['vendor'] }] });
     assert.equal(decide(bump({ files }), withVendor, POLICY_FILE).allowed, true);
+});
+
+test('a new major version needs a review', () => {
+    const files = [{ filename: 'composer.json', patch: '-    "uniquesca/php-stdlib": "^1.9",\n+    "uniquesca/php-stdlib": "^2.0",' }, { filename: 'composer.lock' }];
+    assert.match(reviewReasons(bump({ files })).join(), /`uniquesca\/php-stdlib` to a new major version/);
+});
+
+test('majorBumps compares majors per package and ignores other prefixes', () => {
+    const patch = [
+        '-    "@uniquesca/form-builder": "2.10.0",',
+        '+    "@uniquesca/form-builder": "3.0.0",',
+        '-    "@uniquesca/form-renderer": "~2.10.0",',
+        '+    "@uniquesca/form-renderer": "~2.11.0",',
+        '-    "other/package": "^1.0",',
+        '+    "other/package": "^2.0",',
+    ].join('\n');
+    assert.deepEqual(majorBumps(patch, ['@uniquesca/']), ['@uniquesca/form-builder']);
+    assert.deepEqual(majorBumps(undefined, ['@uniquesca/']), []);
+});
+
+test('a changelog with breaking changes needs a review', () => {
+    const body = 'Requested by @x.\n\n## Changelog\n\n* Fix: a fix\n* BREAKING: removed the old API (abc by Someone)';
+    assert.match(reviewReasons(bump({ pull: { body } })).join(), /breaking changes/);
+    assert.equal(decide(bump({ pull: { body: '* Fix: mentions breaking: nothing' } }), policy, POLICY_FILE).allowed, true);
+});
+
+test('listsBreakingChanges finds marked lines only', () => {
+    assert.equal(listsBreakingChanges('BREAKING: x'), true);
+    assert.equal(listsBreakingChanges('-   BREAKING: x'), true);
+    assert.equal(listsBreakingChanges('* Update: not BREAKING: here'), false);
+    assert.equal(listsBreakingChanges(null), false);
 });
 
 test('onlyAllowedDependencyLines needs at least one changed line', () => {

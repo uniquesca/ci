@@ -17,6 +17,11 @@ on:
         description: 'Packages to bump, one `name@version` per line. A name starting with `@` is a Yarn package, anything else a Composer one'
         required: true
         type: string
+      changelog:
+        description: 'Changelog of the release behind the bump, added to the pull request description. Auto-merge refuses a bump whose changelog has a `BREAKING:` line'
+        required: false
+        default: ''
+        type: string
       base_branch:
         description: 'Branch the pull request is opened against'
         required: false
@@ -262,6 +267,7 @@ jobs:
           GH_TOKEN: ${{ secrets.PR_TOKEN }}
           BASE: ${{ inputs.base_branch }}
           ACTOR: ${{ github.triggering_actor }}
+          CHANGELOG: ${{ inputs.changelog }}
         run: |
           # Only what the steps above meant to change: an install leaves other files behind
           sort -u "$RUNNER_TEMP/commit.txt" | xargs -d '\n' -r git add -A --
@@ -292,7 +298,28 @@ jobs:
             echo "Changed files:"
             echo
             git diff --cached --stat | sed 's/^/    /'
+            if [[ -n "${CHANGELOG//[[:space:]]/}" ]]; then
+              # Breaking lines go first, so cutting a long changelog to fit cannot drop them, and
+              # auto-merge, which reads them from here, still sees them
+              breaking=$(grep -iE '^[[:space:]]*([-*+][[:space:]]+)?BREAKING:' <<< "$CHANGELOG" || true)
+              echo
+              if [[ -n "$breaking" ]]; then
+                echo "**Breaking changes:**"
+                echo
+                echo "$breaking"
+                echo
+              fi
+              echo "## Changelog"
+              echo
+              echo "$CHANGELOG"
+            fi
           } > "$RUNNER_TEMP/body.md"
+          # GitHub refuses a description over 65536 characters
+          if [[ $(wc -c < "$RUNNER_TEMP/body.md") -gt 60000 ]]; then
+            head -c 60000 "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/cut.md"
+            printf '\n\n_Changelog cut to fit._\n' >> "$RUNNER_TEMP/cut.md"
+            mv "$RUNNER_TEMP/cut.md" "$RUNNER_TEMP/body.md"
+          fi
 
           git config user.email "service@uniques.ca"
           git config user.name "CI"
@@ -303,6 +330,7 @@ jobs:
 
           existing=$(gh pr list --head "$branch" --base "$BASE" --state open --json url --jq '.[0].url')
           if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --body-file "$RUNNER_TEMP/body.md"
             echo "::notice::Updated $existing"
           else
             gh pr create --base "$BASE" --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"

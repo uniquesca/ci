@@ -60,6 +60,10 @@ What happens on each run:
 The MySQL steps are skipped entirely when the repository has no PHPUnit configuration -
 there would be nothing to use the database.
 
+To make the checks required in a ruleset, require `<calling job name> / PHP QA checks result`, for
+example `PHP QA checks / PHP QA checks result`. It fails when any PHP version does, and its name
+does not change with the PHP versions.
+
 ### Setting it up
 
 ```yaml

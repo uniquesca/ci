@@ -52,6 +52,15 @@ export const RULES = {
             if (files.length === 0) {
                 reasons.push('it changes no files');
             }
+            const majors = files
+                .filter(file => MANIFESTS.test(file.filename))
+                .flatMap(file => majorBumps(file.patch, rule.packagePrefixes));
+            if (majors.length > 0) {
+                reasons.push(`it moves ${[...new Set(majors)].map(name => `\`${name}\``).join(', ')} to a new major version`);
+            }
+            if (listsBreakingChanges(pull.body)) {
+                reasons.push('the changelog in its description lists breaking changes');
+            }
             return reasons;
         },
     },
@@ -93,6 +102,23 @@ export function onlyAllowedDependencyLines(patch, packagePrefixes) {
         .filter(Boolean);
     return changed.length > 0
         && changed.every(line => packagePrefixes.some(prefix => line.startsWith(`"${prefix}`)));
+}
+
+// Packages of the allowed prefixes whose major version a manifest's diff raises
+export function majorBumps(patch, packagePrefixes) {
+    const majors = { '-': new Map(), '+': new Map() };
+    for (const line of (patch || '').split('\n')) {
+        const match = /^([+-])\s*"([^"]+)"\s*:\s*"[\^~>=v]*(\d+)\./.exec(line);
+        if (match && packagePrefixes.some(prefix => match[2].startsWith(prefix))) {
+            majors[match[1]].set(match[2], Number(match[3]));
+        }
+    }
+    return [...majors['+']].filter(([name, major]) => major > (majors['-'].get(name) ?? major)).map(([name]) => name);
+}
+
+// Whether a text has a changelog line marked breaking, as the commit convention writes them
+export function listsBreakingChanges(text) {
+    return /^\s*(?:[-*+]\s+)?BREAKING:/im.test(text || '');
 }
 
 // Decides whether the policy lets a pull request merge without a review. `facts` are `pull`,
