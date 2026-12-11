@@ -9,7 +9,7 @@
     "scripts": {
         "test": "node --test"
     },
-    "version": "11.61.0",
+    "version": "11.61.1",
     "license": "UNLICENSED",
     "private": true
 }
