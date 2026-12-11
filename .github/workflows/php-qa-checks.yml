@@ -95,8 +95,10 @@ jobs:
         with:
           php-version: ${{ matrix.setup.php.version }}
           extensions: ${{ matrix.setup.php.extensions }}
+        env:
           # Installs the latest patch even when the runner image has the version already
-          # (Ubuntu 24.04 ships PHP 8.3.6, which recent Psalm refuses to run on)
+          # (Ubuntu 24.04 ships PHP 8.3.6, which recent Psalm refuses to run on).
+          # setup-php reads this from the environment, not from `with`
           update: true
 
       - name: Checkout code

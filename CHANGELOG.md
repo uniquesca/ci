@@ -1730,3 +1730,7 @@
 ## v11.61.1
 
 * Update: updating php version in the runner to the latest version (1309036 by George Shestayev)
+
+## v11.61.2
+
+* Fix: PHP QA checks pass the setup-php update setting as an environment variable, so the latest PHP patch is installed (edcc13a by George Shestayev)
