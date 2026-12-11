@@ -22,8 +22,8 @@ jobs:
         ghcr.io/uniquesca/my-app-worker:latest
 ```
 
-A scheduled or hand-started run posts to the Teams Alerts channel through comms-api: the images
-with a critical vulnerability, or a short all-clear when there are none.
+When a scheduled or hand-started run finds a critical vulnerability, comms-api posts the images to
+the Teams Alerts channel. A scan that finds none posts nothing.
 
 ```yaml
 # .trivyignore.yaml in the calling repository, for vulnerabilities you accept

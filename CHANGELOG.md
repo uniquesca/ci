@@ -1726,3 +1726,7 @@
 * Update: bump dependencies job now accepts changelog (6c37e56 by George Shestayev)
 * Update: introducing PHP QA checks result, so that we can require it to pass in the libraries (6c37e56 by George Shestayev)
 * Update: disabling automerge for major releases (6c37e56 by George Shestayev)
+
+## v11.61.1
+
+* Update: updating php version in the runner to the latest version (1309036 by George Shestayev)
