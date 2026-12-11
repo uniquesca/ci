@@ -134,8 +134,8 @@ jobs:
 
           # comms-api reads these annotations, by their titles, to post to Teams from a scheduled or
           # hand-started run. One annotation for all images: GitHub keeps ten warnings per step.
-          # The all-clear is left even when `alert` is off, so a daily scan that finds nothing
-          # still shows that it ran
+          # The all-clear is left even when `alert` is off: it is how a rebuild the daily scan
+          # started reports that it cleared the images
           if (( ${#critical_images[@]} == 0 )); then
             message="${#images[@]} images scanned"
             (( failed > 0 )) && message+=", ${failed} could not be scanned"
