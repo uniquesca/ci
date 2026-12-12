@@ -188,4 +188,5 @@ jobs:
 ```
 
 A workflow that is not in the `workflow_run` list still shows up, but only at the next refresh.
-For runs in other repositories, have them send a `repository_dispatch` and add it to the triggers.
+For runs in other repositories, add `workflow_dispatch` to the triggers: infra-api's release relay
+starts it when a repository a check reads changes.
