@@ -38,6 +38,7 @@ jobs:
 | Input | Type | Default | Description |
 |---|---|---|---|
 | `packages` | string | | **Required.** One `name@version` per line. A name starting with `@` is a Yarn package |
+| `title` | string | | Pull request title, e.g. `Update: form-suite ^2.16.0`. Without it the title is made from the packages |
 | `changelog` | string | | Changelog of the release behind the bump. Goes into the pull request description; a `BREAKING:` line in it stops [auto-merge](auto-merge.md) |
 | `base_branch` | string | `develop` | Branch the pull request is opened against |
 | `allowed_prefixes` | string | `uniquesca/ @uniquesca/` | Space-separated name prefixes that may be bumped |
@@ -94,7 +95,8 @@ description when the same bump runs again.
 
 ### Running it again
 
-The branch is `deps/<package>-<version>` for a single package, `deps/bump-<run id>` for several.
+The branch is `deps/<package>-<version>` for a single package, `deps/bump-<run id>` for several,
+and made from `title` when one is given: `Update: form-suite ^2.16.0` is `deps/form-suite-2.16.0`.
 Running the same single bump again force-pushes the branch, so an open pull request for it is
 updated instead of duplicated. If the repository is already at the requested versions, the run
 ends with a notice and opens nothing.

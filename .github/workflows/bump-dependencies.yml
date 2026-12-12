@@ -17,6 +17,11 @@ on:
         description: 'Packages to bump, one `name@version` per line. A name starting with `@` is a Yarn package, anything else a Composer one'
         required: true
         type: string
+      title:
+        description: 'Title of the pull request, in place of the one made from the packages. The branch is made from it too, so running the same title again updates the same pull request'
+        required: false
+        default: ''
+        type: string
       changelog:
         description: 'Changelog of the release behind the bump, added to the pull request description. Auto-merge refuses a bump whose changelog has a `BREAKING:` line'
         required: false
@@ -268,6 +273,7 @@ jobs:
           BASE: ${{ inputs.base_branch }}
           ACTOR: ${{ github.triggering_actor }}
           CHANGELOG: ${{ inputs.changelog }}
+          TITLE: ${{ inputs.title }}
         run: |
           # Only what the steps above meant to change: an install leaves other files behind
           sort -u "$RUNNER_TEMP/commit.txt" | xargs -d '\n' -r git add -A --
@@ -286,6 +292,11 @@ jobs:
           else
             title="Update: bump $count dependencies"
             branch="deps/bump-$GITHUB_RUN_ID"
+          fi
+          if [[ -n "$TITLE" ]]; then
+            title="$TITLE"
+            slug=$(tr '[:upper:]' '[:lower:]' <<< "$TITLE" | sed -E 's/^[a-z]+:[[:space:]]*//; s/[^a-z0-9.]+/-/g; s/^-+|-+$//g')
+            branch="deps/${slug:-bump-$GITHUB_RUN_ID}"
           fi
 
           {

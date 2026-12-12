@@ -1734,3 +1734,9 @@
 ## v11.61.2
 
 * Fix: PHP QA checks pass the setup-php update setting as an environment variable, so the latest PHP patch is installed (edcc13a by George Shestayev)
+
+## v11.62.0
+
+* New: release tracker pullRequest check (2ac336a by George Shestayev)
+* New: release tracker mentioned who started the release when a check failed (2ac336a by George Shestayev)
+* New: bump-dependencies title input (2ac336a by George Shestayev)
