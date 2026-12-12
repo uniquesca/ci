@@ -70,7 +70,12 @@ All but `phases` are optional; the defaults are shown. `checklist` is left out w
     another repository, and `title` keeps only runs with that display title.
   - `githubRelease: true` - the GitHub release for the version's tag.
   - `npmPackage` - the version in the package on GitHub Packages, `@<organisation>/<name>`.
-- **Placeholders** in `branch`, `sha` and `title`: `{branch}`, `{version}`, `{type}`, and after
+  - `pullRequest` - the newest pull request with this title, in `repo` or this repository. Merged
+    passes; closed without merging, or open with a failed check, fails.
+- **Failures.** When a check fails, the tracker comments on the issue, mentioning who started the
+  release from the workflow. Each failure is told once; a new run or a different failure is told
+  again.
+- **Placeholders** in `branch`, `sha`, `title` and `pullRequest`: `{branch}`, `{version}`, `{type}`, and after
   `/release`, `{main_sha}` and `{develop_sha}`.
 - **`autoRelease`** releases the branch as `/release` does, as soon as every check in the `release`
   phase has passed on its latest commit. The refresh then needs the release token. It cannot be

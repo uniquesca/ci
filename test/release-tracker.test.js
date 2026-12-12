@@ -253,3 +253,71 @@ test('refresh releases nothing when the branch is gone', async () => {
 test('the issue says an autoRelease release goes out by itself', () => {
     assert.match(issueBody(meta, normaliseConfig({ phases, autoRelease: true })), /released automatically/);
 });
+
+test('a release started from the workflow remembers who started it', async () => {
+    const api = fakeApi({});
+    api.rest.issues.listForRepo = async () => [];
+    api.rest.issues.create = async params => {
+        api.calls.push({ name: 'create', params });
+        return { data: { number: 9 } };
+    };
+    api.rest.git.getRef = async ({ ref }) => {
+        if (ref !== 'heads/develop') {
+            throw Object.assign(new Error('Not Found'), { status: 404 });
+        }
+        return { data: { object: { sha: 'd1' } } };
+    };
+    api.rest.git.createRef = async () => ({ data: {} });
+    api.rest.repos.listTags = async () => [];
+    const tracker = createTracker({ api, repo: { owner: 'o', repo: 'r' }, config: normaliseConfig({ phases }), core: fakeCore() });
+    await tracker.start({ type: 'release', version: '1.3.0', actor: 'fernando' });
+    const created = api.calls.find(call => call.name === 'create');
+    assert.equal(parseIssueMeta(created.params.body).starter, 'fernando');
+});
+
+// One released issue whose only publication check is a pull request in another repository
+async function pullRequestRefresh({ pulls, checkRuns = [], comments = [] }) {
+    const runs = [{ status: 'completed', conclusion: 'success', run_number: 1, html_url: 'u' }];
+    const prPhases = [phases[0], { id: 'post-release', title: 'Downstream', checks: [{ name: 'Officio bump', pullRequest: 'Update: form-suite ^{version}', repo: 'uniquesca/officio' }] }];
+    const startedIssue = { number: 7, body: issueBody({ ...meta, starter: 'fernando' }, normaliseConfig({ phases: prPhases })) };
+    const api = fakeApi({ runs, comments: [{ body: '<!-- release-tracker:post-release {} -->' }, ...comments] });
+    api.rest.issues.listForRepo = async () => [startedIssue];
+    api.rest.issues.updateComment = async params => {
+        api.calls.push({ name: 'updateComment', params });
+        return { data: {} };
+    };
+    api.rest.pulls = { list: async () => ({ data: pulls }) };
+    api.rest.checks = { listForRef: async () => checkRuns };
+    const tracker = createTracker({ api, repo: { owner: 'o', repo: 'r' }, config: normaliseConfig({ phases: prPhases }), core: fakeCore() });
+    await tracker.refresh('');
+    return api.calls;
+}
+
+const bumpPull = { number: 12, title: 'Update: form-suite ^1.2.0', html_url: 'u', state: 'open', merged_at: null, head: { sha: 's' } };
+
+test('a merged pull request passes and closes the issue', async () => {
+    const calls = await pullRequestRefresh({ pulls: [{ ...bumpPull, state: 'closed', merged_at: '2026-01-01' }] });
+    assert.ok(calls.some(call => call.name === 'update' && call.params.state === 'closed'));
+});
+
+test('an open pull request whose checks failed tells the starter, once', async () => {
+    const checkRuns = [{ name: 'E2E result', conclusion: 'failure' }, { name: 'QA', conclusion: 'success' }];
+    const calls = await pullRequestRefresh({ pulls: [bumpPull], checkRuns });
+    const isAlert = call => call.name === 'createComment' && /release failed/.test(call.params.body);
+    const alerts = calls.filter(isAlert);
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0].params.body, /^@fernando /);
+    assert.match(alerts[0].params.body, /Checks failed: E2E result/);
+    assert.ok(calls.some(call => call.name === 'updateComment' && /#12/.test(call.params.body)));
+
+    const again = await pullRequestRefresh({ pulls: [bumpPull], checkRuns, comments: [{ body: alerts[0].params.body }] });
+    assert.equal(again.filter(isAlert).length, 0);
+});
+
+test('a pull request not opened yet, or still running, is pending and tells nobody', async () => {
+    for (const pulls of [[], [{ ...bumpPull, title: 'Update: something else' }], [bumpPull]]) {
+        const calls = await pullRequestRefresh({ pulls, checkRuns: [{ name: 'QA', conclusion: null }] });
+        assert.ok(!calls.some(call => call.name === 'createComment' && /release failed/.test(call.params.body)));
+        assert.ok(!calls.some(call => call.name === 'update'));
+    }
+});

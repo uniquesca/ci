@@ -33,8 +33,8 @@ export function normaliseConfig(raw) {
     }
     for (const phase of config.phases) {
         for (const check of phase.checks || []) {
-            if (!check.name || !(check.workflow || check.githubRelease || check.npmPackage)) {
-                throw new Error(`Check ${JSON.stringify(check)} in phase '${phase.id}' needs a name and one of workflow, githubRelease or npmPackage`);
+            if (!check.name || !(check.workflow || check.githubRelease || check.npmPackage || check.pullRequest)) {
+                throw new Error(`Check ${JSON.stringify(check)} in phase '${phase.id}' needs a name and one of workflow, githubRelease, npmPackage or pullRequest`);
             }
         }
     }
@@ -49,6 +49,25 @@ export function parseIssueMeta(body) {
     const match = /<!-- release-tracker (\{.*?\}) -->/.exec(body || '');
     return match ? JSON.parse(match[1]) : null;
 }
+
+// An alert comment names the failures it told about, so each is told once
+const alertMarker = key => `<!-- release-tracker-alert ${JSON.stringify(key)} -->`;
+
+export function parseAlertKeys(body) {
+    return [...(body || '').matchAll(/<!-- release-tracker-alert (".*?") -->/g)].map(match => JSON.parse(match[1]));
+}
+
+// A failure is new when its run, or the failing checks it names, have not been told about yet
+export const alertKey = (phaseId, item) => `${phaseId}|${item.name}|${item.link}|${item.text}`;
+
+export function alertBody(starter, failures) {
+    const who = starter ? `@${starter} ` : '';
+    const lines = failures.map(({ key, item }) => `- **${item.name}**: ${item.text} ${item.link}`.trimEnd() + ` ${alertMarker(key)}`);
+    return `${who}Something in this release failed:\n\n${lines.join('\n')}`;
+}
+
+// Check runs that count as a pull request's checks failing
+const FAILED_RUNS = ['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'];
 
 export function parseCommentMeta(body) {
     const match = /<!-- release-tracker:([\w-]+) (\{.*?\}) -->/.exec(body || '');
@@ -206,8 +225,9 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
             issue_number: issueNumber,
             per_page: 100,
         });
-        const byPhase = {};
+        const byPhase = { alerted: new Set() };
         for (const comment of comments) {
+            parseAlertKeys(comment.body).forEach(key => byPhase.alerted.add(key));
             const parsed = parseCommentMeta(comment.body);
             if (parsed && !byPhase[parsed.phaseId]) {
                 byPhase[parsed.phaseId] = { comment, meta: parsed.meta };
@@ -307,6 +327,33 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
         }
     }
 
+    // The newest pull request with the title. Merged passes; open fails once one of its checks has
+    async function pullRequestCheck(check, vars) {
+        const [owner, name] = (check.repo || `${repo.owner}/${repo.repo}`).split('/');
+        const title = fill(check.pullRequest, vars);
+        try {
+            const { data: pulls } = await api.rest.pulls.list({ owner, repo: name, state: 'all', sort: 'created', direction: 'desc', per_page: 100 });
+            const pull = pulls.find(candidate => candidate.title === title);
+            if (!pull) {
+                return result(check, 'pending', '⏸️ Not opened');
+            }
+            const link = `[#${pull.number}](${pull.html_url})`;
+            if (pull.merged_at) {
+                return result(check, 'passed', '✅ Merged', link);
+            }
+            if (pull.state === 'closed') {
+                return result(check, 'failed', '❌ Closed without merging', link);
+            }
+            const runs = await api.paginate(api.rest.checks.listForRef, { owner, repo: name, ref: pull.head.sha, filter: 'latest', per_page: 100 });
+            const failed = [...new Set(runs.filter(run => FAILED_RUNS.includes(run.conclusion)).map(run => run.name))];
+            return failed.length > 0
+                ? result(check, 'failed', `❌ Checks failed: ${failed.join(', ')}`, link)
+                : result(check, 'pending', '⏳ Open', link);
+        } catch (error) {
+            return result(check, 'failed', `⚠️ Cannot read the pull requests (${errorText(error)})`);
+        }
+    }
+
     // The release checks count only for the commit the branch is at, until it is released
     async function phaseStatus(target, vars, released = false, commits = undefined) {
         if (commits === undefined) {
@@ -318,6 +365,8 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
                 results.push(await workflowCheck(check, vars, commits));
             } else if (check.githubRelease) {
                 results.push(await githubReleaseCheck(check, vars));
+            } else if (check.pullRequest) {
+                results.push(await pullRequestCheck(check, vars));
             } else {
                 results.push(await npmPackageCheck(check, vars));
             }
@@ -329,8 +378,9 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
         };
     }
 
-    async function openIssue(branch) {
-        const meta = branchInfo(branch);
+    // `starter` is who started the release; a failure later mentions them
+    async function openIssue(branch, starter = '') {
+        const meta = starter ? { ...branchInfo(branch), starter } : branchInfo(branch);
         const existing = await trackedIssues('all');
         const found = existing.find(tracked => tracked.meta.branch === branch && !isAbandoned(tracked.issue));
         if (found) {
@@ -358,6 +408,7 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
         const commits = released ? null : await checkedCommits(meta.branch);
         let allPassed = true;
         let ready = null;
+        const failures = [];
 
         for (const target of config.phases) {
             if (target.id !== 'release' && !released) {
@@ -370,6 +421,12 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
             if (target.id === 'release' && !released && config.autoRelease && status.passed && commits !== null) {
                 ready = [...commits][0];
             }
+            for (const item of status.results.filter(candidate => candidate.state === 'failed')) {
+                const key = alertKey(target.id, item);
+                if (!comments.alerted.has(key)) {
+                    failures.push({ key, item });
+                }
+            }
             if (!existing && !status.started) {
                 continue;
             }
@@ -381,6 +438,9 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
             }
         }
 
+        if (failures.length > 0) {
+            await comment(issue.number, alertBody(meta.starter, failures));
+        }
         if (released && allPassed) {
             await comment(issue.number, `Every check of ${titleFor(meta)} has passed. Closing.`);
             await api.rest.issues.update({ ...repo, issue_number: issue.number, state: 'closed' });
@@ -502,7 +562,7 @@ export function createTracker({ api, refs = api, repo, config, core, log = () =>
         const { data } = await api.rest.git.getRef({ ...repo, ref: `heads/${base}` });
         await refs.rest.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha: data.object.sha });
         log(`Created \`${branch}\` from \`${base}\` at \`${data.object.sha.slice(0, 7)}\``);
-        const issueNumber = await openIssue(branch);
+        const issueNumber = await openIssue(branch, actor);
         core.setOutput('branch', branch);
         core.setOutput('issue', String(issueNumber));
         return branch;
